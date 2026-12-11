@@ -857,7 +857,8 @@ public class MainForm : DarkForm
         else { it = DesSave.NewItem(cat, id, count); save.Items.Add(it); }
         addPick = null; addSearch.SetDisplay("");
         RefreshInventory();
-        loading = true; invList.SelectItem(save.Items.IndexOf(it)); loading = false; OnInvSelect();
+        int at = shownItems.IndexOf(it);   // the list leaves out No Equipment, so its rows are not save.Items positions
+        loading = true; if (at >= 0) invList.SelectItem(at); loading = false; OnInvSelect();
         UpdateStatus();
     }
 
