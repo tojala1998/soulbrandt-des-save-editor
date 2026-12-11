@@ -36,6 +36,10 @@ public class MainForm : DarkForm
     readonly DarkNumericUpDown[] stat = new DarkNumericUpDown[8];
     readonly DarkLabel[] statBase = new DarkLabel[8];
     readonly DarkNumericUpDown souls = Num(0, 999999999, 0);
+    readonly DarkNumericUpDown soulMem = Num(0, 4294967295, 0);
+    readonly LockBtn memLock = new();
+    readonly ToolTip tips = new() { InitialDelay = 400, AutoPopDelay = 12000 };
+    uint baseMem; int baseLevel;   // soul memory follows the level from here: baseMem was right at baseLevel
     readonly DarkNumericUpDown tendChar = Num(-200, 200, 1);
     readonly DarkNumericUpDown[] tendArea = new DarkNumericUpDown[7];
     readonly Dictionary<int, SearchBox> slotBox = new();
@@ -444,20 +448,27 @@ public class MainForm : DarkForm
         c1.Controls.Add(At(new DarkLabel { Text = "Souls held", AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, 410));
         c1.Controls.Add(At(souls, 172, 406, 90));
         souls.ValueChanged += (s, e) => { if (loading) return; save.Souls = (uint)souls.Value; UpdateStatus(); };
-        c1.Controls.Add(At(new DarkLabel { Text = "CHAR. TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 452));
-        c1.Controls.Add(At(tendChar, 192, 448, 70));
+        c1.Controls.Add(At(new DarkLabel { Text = "Soul memory", AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, 446));
+        c1.Controls.Add(At(soulMem, 148, 442, 92)); c1.Controls.Add(At(memLock, 246, 441, 20, 26));
+        soulMem.Enabled = false;
+        memLock.LockedChanged += (s, e) => soulMem.Enabled = !memLock.Locked && save != null;
+        soulMem.ValueChanged += (s, e) => { if (loading || save == null) return; baseLevel = save.Level; baseMem = (uint)soulMem.Value; save.SoulMem = baseMem; UpdateStatus(); };
+        tips.SetToolTip(memLock, "Soul memory follows level changes (the souls those levels cost, never below 0). Click to unlock and type a value.");
+        tips.SetToolTip(soulMem, "Total souls this character has earned. The editor keeps it in step with the level; unlock to type your own value.");
+        c1.Controls.Add(At(new DarkLabel { Text = "CHAR. TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 486));
+        c1.Controls.Add(At(tendChar, 192, 482, 70));
         tendChar.ValueChanged += (s, e) => { if (loading) return; save.TendChar = (float)tendChar.Value; UpdateStatus(); };
-        c1.Controls.Add(At(new DarkLabel { Text = "WORLD TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 494));
+        c1.Controls.Add(At(new DarkLabel { Text = "WORLD TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 528));
         for (int i = 0; i < 6; i++)
         {
             // shown in world order (Nexus, 1-x ... 5-x); the file stores them in a different order, so i is the file slot and the row is its place in this list
-            int k = i, y = 520 + Array.IndexOf(new[] { 0, 1, 5, 3, 2, 4 }, i) * 32;
+            int k = i, y = 554 + Array.IndexOf(new[] { 0, 1, 5, 3, 2, 4 }, i) * 32;
             tendArea[i] = At(Num(-200, 200, 1), 198, y, 64);
             c1.Controls.Add(At(new DarkLabel { Text = DesSave.TendNames[i], AutoSize = true }, 14, y + 4));
             c1.Controls.Add(tendArea[i]);
             tendArea[i].ValueChanged += (s, e) => { if (loading) return; save.TendAreas[k] = (float)tendArea[k].Value; UpdateStatus(); };
         }
-        c1.Controls.Add(At(new DarkLabel { Text = "Positive = white, negative = black.", AutoSize = false, Size = new Size(248, 40), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 716));
+        c1.Controls.Add(At(new DarkLabel { Text = "Positive = white, negative = black.", AutoSize = false, Size = new Size(248, 22), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 750));
 
         // ---- column 2: a WEAPONS box with the four hands, and a RINGS box under it
         var c2 = Col("WEAPONS", 226, 0);
@@ -673,6 +684,7 @@ public class MainForm : DarkForm
             stat[i].Value = Math.Clamp(m.Stats[i], (int)stat[i].Minimum, 99);
         }
         souls.Value = Math.Min(m.Souls, 999999999u);
+        baseLevel = m.Level; baseMem = m.SoulMem; memLock.Locked = true; soulMem.Enabled = false; soulMem.Value = m.SoulMem;
         tendChar.Value = Math.Clamp((decimal)m.TendChar, -200, 200);
         for (int i = 0; i < 6; i++) tendArea[i].Value = Math.Clamp((decimal)m.TendAreas[i], -200, 200);
         SyncSlots();
@@ -697,7 +709,15 @@ public class MainForm : DarkForm
 
     int loadedLevel;
     readonly DarkLabel lblLevelDiff = new() { AutoSize = true, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
-    void UpdateAll() { lblLevel.Text = save.Level.ToString(); UpdateLevelDiff(); UpdateStatus(); }
+    void UpdateAll() { lblLevel.Text = save.Level.ToString(); UpdateLevelDiff(); UpdateSoulMem(); UpdateStatus(); }
+
+    // Soul memory moves with the level by what those levels cost (path-independent: it is worked out from the starting point each time).
+    void UpdateSoulMem()
+    {
+        long v = Math.Clamp((long)baseMem + DesSave.SoulsBetween(baseLevel, save.Level), 0, uint.MaxValue);
+        save.SoulMem = (uint)v;
+        bool was = loading; loading = true; soulMem.Value = v; loading = was;
+    }
 
     // "+5 levels" in green / "-33 levels" in red: how far the level is from the one the character was loaded (or last saved) at.
     void UpdateLevelDiff()

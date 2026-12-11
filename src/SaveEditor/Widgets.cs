@@ -122,6 +122,36 @@ public class SearchBox : Control
     protected override void Dispose(bool disposing) { if (disposing) popup.Dispose(); base.Dispose(disposing); }
 }
 
+// A little padlock that toggles between locked (closed) and unlocked (open).
+public class LockBtn : Control
+{
+    bool locked = true;
+    public event EventHandler LockedChanged;
+    public bool Locked { get => locked; set { if (locked == value) return; locked = value; Invalidate(); LockedChanged?.Invoke(this, EventArgs.Empty); } }
+    public LockBtn() { SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true); SetStyle(ControlStyles.Selectable, false); Cursor = Cursors.Hand; }
+    protected override void OnClick(EventArgs e) { base.OnClick(e); Locked = !Locked; }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.Clear(BackColor);
+        float w = Width, h = Height;
+        var col = locked ? Colors.LightText : Color.FromArgb(214, 178, 100);
+        using var pen = new Pen(col, Math.Max(1.5f, w / 9f)) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+        using var brush = new SolidBrush(col);
+        var body = new RectangleF(w * 0.18f, h * 0.46f, w * 0.64f, h * 0.42f);
+        g.FillRectangle(brush, body);
+        float lift = locked ? 0 : h * 0.14f;
+        var arc = new RectangleF(w * 0.30f, h * 0.10f - lift, w * 0.40f, h * 0.46f);
+        g.DrawArc(pen, arc, 180, 180);
+        float topY = arc.Top + arc.Height / 2;
+        g.DrawLine(pen, arc.Right, topY, arc.Right, body.Top);
+        if (locked) g.DrawLine(pen, arc.Left, topY, arc.Left, body.Top);
+        else g.DrawLine(pen, arc.Left, topY, arc.Left, topY + h * 0.06f);
+        using var hole = new SolidBrush(BackColor);
+        g.FillEllipse(hole, w * 0.5f - w * 0.06f, body.Top + body.Height * 0.28f, w * 0.12f, w * 0.12f);
+    }
+}
+
 // Small owner-drawn "+N" button for the upgrade strip: greyed out when that level doesn't exist for the item.
 public class LevelBtn : Control
 {

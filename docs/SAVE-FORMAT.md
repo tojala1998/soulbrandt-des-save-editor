@@ -11,11 +11,15 @@ Where a field matches what Wulf2k's [DeS-SaveEdit](https://github.com/Wulf2k/DeS
 | `0x04` / `0x05` | byte | world / block (where the character is) |
 | `0x7C + 8·i` and `+4` | 2 × u32 | stat *i*, stored twice (base, current). Order: VIT, INT, END, STR, DEX, MAG, FAI, LCK |
 | `0xBC` | u32 | souls held |
-| `0xC8` | u32 | soul memory |
+| `0xC8` | u32 | soul memory (see below) |
 | `0xCC` | u32 | levels bought |
 | `0xD4` | 16 × u16 | name, UTF-16BE, zero padded |
 | `0xF6` | byte | body type (0 = female) |
 | `0xFB` | byte | starting class |
+
+Soul memory is not documented anywhere I could find for Demon's Souls (the term is from Dark Souls II, where it is the total souls ever acquired and drives matchmaking; Demon's Souls matches by soul level). In real saves it looks like the same thing: a fresh character has it equal to the souls held (116 and 116), and a played Barbarian from level 9 to 21 has 25,794, more than the 19,677 souls those 12 levels cost plus the 1,108 held. The editor therefore moves it with the level by the souls those levels cost, never below 0, and lets you type a value after unlocking. This is an inference from saves, not verified in the game.
+
+Souls to go from level n to n+1, the same for every class: 673, 690, 707, 724, 741, 758, 775, 793, 811, 829, 847 for n = 1 to 11, and from n = 12 up 0.02x³ + 3.06x² + 105.6x − 895 with x = n + 1, rounded. This matches the published table for levels 12 to 200 and its total of 3,506,802 souls from level 1 to 120.
 
 Soul level = sum of the eight stats − 80. Levels bought = level − the class's starting level. Starting levels: Soldier 6, Knight 4, Hunter 6, Priest 6, Magician 6, Wanderer 6, Barbarian 9, Thief 9, Temple Knight 4, Royalty 1. The editor keeps both stat copies and "levels bought" consistent.
 

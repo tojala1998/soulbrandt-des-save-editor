@@ -167,6 +167,24 @@ public class DesSave
     }
 
     public int Level => Stats.Sum() - 80;
+
+    // Souls the game asks for to go from level n to n+1 (the same for every class). Levels 1 to 11 are a short fixed list; from 12 up it is
+    // 0.02x^3 + 3.06x^2 + 105.6x - 895 with x = n + 1. Checked against the published table (levels 12 to 200) and its total of 3,506,802 souls for 1 to 120.
+    static readonly int[] EarlyCost = { 673, 690, 707, 724, 741, 758, 775, 793, 811, 829, 847 };
+    public static long LevelCost(int n)
+    {
+        if (n < 1) n = 1;
+        if (n <= EarlyCost.Length) return EarlyCost[n - 1];
+        double x = n + 1;
+        return (long)Math.Round(0.02 * x * x * x + 3.06 * x * x + 105.6 * x - 895);
+    }
+    // Souls it costs to go from level a to level b (negative when b is lower: the souls those levels cost).
+    public static long SoulsBetween(int a, int b)
+    {
+        long sum = 0;
+        for (int n = Math.Min(a, b); n < Math.Max(a, b); n++) sum += LevelCost(n);
+        return b >= a ? sum : -sum;
+    }
     public int ClassStart => Cls < Classes.Length ? Classes[Cls].Start : 1;
     public string ClassName => Cls < Classes.Length ? Classes[Cls].Name : "Unknown class";
     public bool IsEquipped(Item it) => it.OldIndex >= 0 && EquipPtr.Contains((uint)it.OldIndex);
@@ -189,6 +207,7 @@ public class DesSave
         lvl -= 80;
         W32(o, OffBought, (uint)Math.Max(0, lvl - ClassStart));
         W32(o, OffSouls, Math.Min(Souls, 999999999u));
+        W32(o, OffSoulMem, SoulMem);
         o[OffCls] = (byte)Cls;
         for (int i = 0; i < NameChars; i++) W16(o, OffName + i * 2, i < (Name ?? "").Length ? (ushort)Name[i] : (ushort)0);
         WF(o, OffTendChar, TendChar);
@@ -254,6 +273,7 @@ public class DesSave
         for (int i = 0; i < 8; i++) if (o.Stats[i] != Stats[i]) c.Add($"{StatNames[i]}: {o.Stats[i]} -> {Stats[i]}");
         if (o.Level != Level) c.Add($"Soul Level: {o.Level} -> {Level}");
         if (o.Souls != Souls) c.Add($"Souls: {o.Souls:N0} -> {Souls:N0}");
+        if (o.SoulMem != SoulMem) c.Add($"Soul memory: {o.SoulMem:N0} -> {SoulMem:N0}");
         if (o.TendChar != TendChar) c.Add($"Character tendency: {o.TendChar:0.##} -> {TendChar:0.##}");
         for (int i = 0; i < TendAreaCount; i++) if (o.TendAreas[i] != TendAreas[i]) c.Add($"{TendNames[i]} tendency: {o.TendAreas[i]:0.##} -> {TendAreas[i]:0.##}");
         foreach (var it in o.Items) if (!Items.Any(x => x.OldIndex == it.OldIndex)) c.Add("Removed: " + itemName(it));
