@@ -1,0 +1,73 @@
+# Character file layout (Soulbrandt `USER.DAT`)
+
+Notes from reading and editing real Soulbrandt 0.2.1 saves (USA, `BLUS30443`). Offsets are from the start of the file. The file is **0x40000 bytes, big-endian**, and the first word is `0x00000019` for a character (the slot list `04USER.DAT` is a different file and is refused).
+
+Where a field matches what Wulf2k's [DeS-SaveEdit](https://github.com/Wulf2k/DeS-SaveEdit) documents, that is noted; the table was written independently and checked on real saves. "(?)" marks anything I have not confirmed.
+
+## Character
+
+| Offset | Size | Field |
+|---|---|---|
+| `0x04` / `0x05` | byte | world / block (where the character is) |
+| `0x7C + 8·i` and `+4` | 2 × u32 | stat *i*, stored twice (base, current). Order: VIT, INT, END, STR, DEX, MAG, FAI, LCK |
+| `0xBC` | u32 | souls held |
+| `0xC8` | u32 | soul memory |
+| `0xCC` | u32 | levels bought |
+| `0xD4` | 16 × u16 | name, UTF-16BE, zero padded |
+| `0xF6` | byte | body type (0 = female) |
+| `0xFB` | byte | starting class |
+
+Soul level = sum of the eight stats − 80. Levels bought = level − the class's starting level. Starting levels: Soldier 6, Knight 4, Hunter 6, Priest 6, Magician 6, Wanderer 6, Barbarian 9, Thief 9, Temple Knight 4, Royalty 1. The editor keeps both stat copies and "levels bought" consistent.
+
+## Equipment
+
+| Offset | Field |
+|---|---|
+| `0x238` | 17 × u32: index of the inventory record equipped in each slot (`0xFFFFFFFF` = none) |
+| `0x28C` | 18 × u32: item id of each equipped slot (slot 10 holds the hair id; leave it alone) |
+
+Slots: 0 left hand 1, 1 right hand 1, 2 right hand 2, 3 left hand 2, 4/5 arrows and bolts, 6 head, 7 chest, 8 hands, 9 legs, 11 and 12 rings (12 is inferred), 13 to 16 quick items (15 and 16 inferred).
+
+An empty slot holds a real "No Equipment" item, not a blank: weapon 100300, head 101700, chest 201700, hands 301500, legs 401500. A blank armor slot makes the character invisible.
+
+## Inventory
+
+| Offset | Field |
+|---|---|
+| `0x2D4` | record count (mirrored at `0x10360`) |
+| `0x2DC` + `0x20·n` | records, 0x20 bytes each |
+| `0x10364` + `8·n` | durability pair for record *n* |
+
+Record: `+0` category, `+4` item id, `+8` count, `+0xC` index, `+0x10` u16 misc, `+0x12` u16 index, `+0x14` u32 misc (`0x01000000` for new records). Categories: `0x00000000` weapon, `0x10000000` armor, `0x20000000` ring, `0x40000000` item. Items appear in the order they were picked up; the in-game menu has Rearrange and Auto sort.
+
+Weapon ids: family = id / 100. Within a family the offset 0 to 10 is the normal path (+0 to +10), and other paths use `10·path + level`. Which levels exist is in `data/weapon-max-levels.json`.
+
+## Spells
+
+| Offset | Field |
+|---|---|
+| `0x102E0` | magic slot total |
+| `0x102E4`, `0x102E8`, `0x102EC` | (?), and two counters. Written as "slots used" then "spells memorized"; the order is not proven |
+| `0x102F0` | 7 × u32 memorized magic spell ids (`0xFFFFFFFF` = empty) |
+| `0x1030C` | miracle slot total |
+| `0x10310`, `0x10314`, `0x10318` | same layout as the magic counters |
+| `0x1031C` | 5 × u32 memorized miracle ids |
+| `0x143E8` | learned-list count |
+| `0x143EC` + `0x10·n` | learned records: status, spell id, sort key, 0 |
+
+A record's status is `1` for "not learned" (the first eleven spells every character has) and `3` for learned. The memorized lists are per spell, not per slot. Slot costs are on the wiki, not in the file. Unused learned records are `0, 0xFFFFFFFF, 0xFFFFFFFF, 0`.
+
+Spell ids: magic 1000 to 1021, miracles 2000 to 2011. The sort key is the game's menu grouping (for example Soul Arrow 1, Flame Toss 11, Fire Spray 12, Enchant Weapon 21, Protection 31, Cloak 51, Water Veil 52, Demon's Prank 53).
+
+## Tendency
+
+| Offset | Field |
+|---|---|
+| `0x1EBF0` | character tendency (float) |
+| `0x1EBF8 + 8·i` | world tendency *i*, stored twice (float). Order: Nexus, 1-x Boletarian Palace, 4-x Shrine of Storms, 3-x Tower of Latria, 5-x Valley of Defilement, 2-x Stonefang Tunnel |
+
+Positive is white, negative is black. The range and scale are not confirmed.
+
+## Two generations
+
+The game writes each character to a numbered file and keeps the previous generation (`USER.DAT` and `2USER.DAT`, `102USER.DAT` and `202USER.DAT`, and so on). It loads the newer one and deletes the oldest on the next save. The slot-list files (`04USER.DAT`, `204USER.DAT`) are refreshed by the game when it saves a character, so an edit shows its old level in the list until you load and save once in game.

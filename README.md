@@ -1,0 +1,72 @@
+# Soulbrandt Save Editor for Demon's Souls
+
+A Windows save editor for characters saved by **[Soulbrandt](https://github.com/JonathanDC64/Soulbrandt)**, the PC recompilation of Demon's Souls.
+
+> **Made for Soulbrandt specifically, and tested on Soulbrandt 0.2.1** (the version shown on its title screen) with USA-region saves (`BLUS30443`). Other Soulbrandt versions may work, but I haven't checked. It edits Soulbrandt's plain `USER.DAT` files. It does **not** open encrypted PS3 or RPCS3 saves (the ones with a `PARAM.PFD`); see [Not supported](#not-supported).
+
+Not affiliated with, or endorsed by, Soulbrandt's author, Sony, FromSoftware or Atlus. *Demon's Souls* is a trademark of its owners. No game data is included in this repository (see [Getting names.json](#getting-namesjson)).
+
+## What it does
+
+- **Load a character at launch.** Pick a `USER.DAT` / `2USER.DAT` etc.; the slot-list file (`04USER.DAT`) is refused.
+- **Safe saving.** *Save...* lists every change and asks you to confirm. It then copies the current file into a `Backups` folder next to the program (`name_YYYY-MM-DD_HH-mm-ss.DAT`), checks the copy, overwrites the file, and re-reads it to verify. It refuses to save while Soulbrandt is running.
+- **Character:** name, starting class, the eight stats (soul level and the "levels bought" value are kept consistent), souls held, character tendency and the six world tendencies (named by area).
+- **Equipment:** every weapon, ring, armor and quick-item slot, by dropdown or typing. Empty slots use the game's real "No Equipment" items (leaving an armor slot blank makes the character invisible).
+- **Upgrade levels and paths:** per weapon, with unreachable levels greyed out (limits compiled from public wikis, see `data/weapon-max-levels.json`).
+- **Inventory:** add, remove and set the stack count of items. Stackable items stack onto an existing entry; gear is added as separate entries.
+- **Spells and miracles:** the learned list, learned status, memorize / forget with slot costs and slot totals.
+
+## Requirements
+
+- Windows 10 or 11
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) to build (the .NET 8 Desktop Runtime is enough to run a build)
+
+## Getting `names.json`
+
+The editor shows item and spell names read from **your own copy of the game**, and they are not included here. Make the file once with the script in `tools/`:
+
+```powershell
+python tools\extract_names.py "<your game folder>\PS3_GAME\USRDIR\msg\na_english\item.msgbnd"
+```
+
+This writes `names.json` in the current folder. Put it in the repository root before building (it is copied next to the program), or drop it next to the built `.exe`. Please don't share the file: it contains the game's text.
+
+## Build and run
+
+```powershell
+dotnet build src\SaveEditor\SaveEditor.csproj -c Release
+src\SaveEditor\bin\Release\net8.0-windows\DeS-Soulbrandt-SaveEditor.exe
+```
+
+Soulbrandt keeps characters under `%LOCALAPPDATA%\Soulbrandt\gamedata\dev_hdd0\home\00000001\savedata\BLUS30443DEMONSS005`. The game keeps **two generations** of each character (for example `USER.DAT` and `2USER.DAT`) and loads the newer one, so edit the newer file (check the modified time) or edit both. Close the game before saving. After an edit, load the character in the game and save once: the game refreshes the profile list entry itself.
+
+## Not supported
+
+- Encrypted PS3 / RPCS3 saves (`PARAM.PFD`) and converting between that format and Soulbrandt's. This may come later.
+- Other regions' saves are untested.
+- The storage box and anything outside the character file (world state, bosses, NPCs).
+
+## Known gaps and unverified details
+
+- **Memorized spells:** the memory list is written the way a real save shows it, but the two counter words next to it (slots used, spells memorized) were both `1` in every sample I had, so which is which is a best guess.
+- **Slot costs:** taken from the Fextralife wiki. Cloak and Demon's Prank had no cost on the page I read and are assumed to cost 1.
+- **Ring 2 and quick items 3 and 4:** slot positions inferred, not confirmed in game.
+- **Tendency values:** the range and scale are not confirmed.
+- **Weapon level limits** for Mace, Morning Star and Iron Knuckles are not applied because their layout in the game text differs.
+- Spell *sort keys* for spells I hadn't seen in a real save are guessed from the observed grouping.
+
+Back up your saves before experimenting. The editor makes a backup on every save, but it is early software.
+
+## Credits
+
+- **[Soulbrandt](https://github.com/JonathanDC64/Soulbrandt)** by JonathanDC64 (MIT): the recompilation this tool exists for.
+- **[Wulf2k's DeS-SaveEdit](https://github.com/Wulf2k/DeS-SaveEdit):** the original Demon's Souls save editor, and the reference I used to cross-check where fields live in a character file. No code was copied; this editor is written from scratch and verified against Soulbrandt saves.
+- **[DarkUI](https://github.com/RobinPerris/DarkUI)** by Robin Perris (MIT): the dark WinForms controls in `src/DarkUI` (with a modified palette).
+- The look and layout are inspired by [Mugen Monkey's Demon's Souls planner](https://www.mugenmonkey.com/demonssouls).
+- Weapon upgrade limits, spell slot costs and tutorial item lists were compiled from the [Fextralife](https://demonssouls.wiki.fextralife.com/) and [Demon's Souls English (wikidot)](https://demonssouls.wikidot.com/) wikis. Only facts (numbers) are used.
+
+See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Notes on the file layout are in [docs/SAVE-FORMAT.md](docs/SAVE-FORMAT.md).
+
+## License
+
+[MIT](LICENSE) for everything written for this project. DarkUI keeps its own MIT license (`src/DarkUI/LICENSE`). The game, its text and any item names are not covered and are not distributed.

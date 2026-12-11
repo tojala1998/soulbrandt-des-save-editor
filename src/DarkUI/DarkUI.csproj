@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SDK-style project for RobinPerris/DarkUI (MIT, see LICENSE) so it builds with the .NET 8 SDK. Config/Colors.cs is modified: the palette is a near-black theme with red selection. Everything else is as upstream. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>DarkUI</RootNamespace>
+    <AssemblyName>DarkUI</AssemblyName>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <Nullable>disable</Nullable>
+    <NoWarn>$(NoWarn);CS0618;CS8981;WFO1000;SYSLIB0003</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Remove="Resources\*.png" />
+  </ItemGroup>
+</Project>

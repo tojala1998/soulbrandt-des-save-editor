@@ -1,0 +1,865 @@
+{
+ "10000": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "10100": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "10200": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "10400": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "10500": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "10600": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "10700": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5,
+   "6": 5
+  },
+  "source": "wikidot"
+ },
+ "19000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "20000": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "20100": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5,
+   "6": 5
+  },
+  "source": "wikidot"
+ },
+ "20200": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "20300": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5,
+   "6": 5
+  },
+  "source": "wikidot"
+ },
+ "20400": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "20500": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "20600": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "20700": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "20800": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "20900": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "21000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "21100": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "21300": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "21400": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "21500": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "21600": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "21700": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "21800": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "21900": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "29000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "30000": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "30100": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "30200": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "30300": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "30400": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "39000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "40000": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5,
+   "6": 5
+  },
+  "source": "wikidot"
+ },
+ "40100": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5,
+   "6": 5
+  },
+  "source": "wikidot"
+ },
+ "40200": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5,
+   "6": 5
+  },
+  "source": "wikidot"
+ },
+ "40300": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5,
+   "6": 5
+  },
+  "source": "wikidot"
+ },
+ "40400": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5,
+   "6": 5
+  },
+  "source": "wikidot"
+ },
+ "40500": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "40600": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "40700": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "40900": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "49000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "50000": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "50200": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "50300": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "50400": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "50500": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "59000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "60000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "60100": {
+  "normalMax": 10,
+  "paths": {
+   "0": 5,
+   "1": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot",
+  "normalIdOffset": 20
+ },
+ "60200": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "60300": {
+  "normalMax": 10,
+  "paths": {
+   "0": 5,
+   "1": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot",
+  "normalIdOffset": 20
+ },
+ "60400": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "60500": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "60600": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "60700": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "60800": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "69000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "70000": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "70100": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot"
+ },
+ "70300": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "70400": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "79000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "80000": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "4": 5,
+   "5": 5,
+   "6": 5
+  },
+  "source": "wikidot"
+ },
+ "80100": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5,
+   "6": 5
+  },
+  "source": "wikidot"
+ },
+ "80200": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5,
+   "6": 5
+  },
+  "source": "wikidot"
+ },
+ "80300": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "89000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "90000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "90100": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "90200": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "90400": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "90500": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "99000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "100000": {
+  "normalMax": 10,
+  "paths": {
+   "0": 5,
+   "1": 5,
+   "3": 5,
+   "4": 5,
+   "5": 5
+  },
+  "source": "wikidot",
+  "normalIdOffset": 20
+ },
+ "100100": {
+  "normalMax": 10,
+  "paths": {
+   "1": 5,
+   "2": 5,
+   "4": 5,
+   "5": 5,
+   "6": 5
+  },
+  "source": "wikidot"
+ },
+ "100200": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "100300": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "109000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "130000": {
+  "normalMax": 10,
+  "paths": {
+   "2": 5,
+   "3": 5
+  },
+  "source": "wikidot"
+ },
+ "130100": {
+  "normalMax": 10,
+  "paths": {
+   "2": 5,
+   "3": 5
+  },
+  "source": "wikidot"
+ },
+ "130200": {
+  "normalMax": 10,
+  "paths": {
+   "2": 5,
+   "3": 5
+  },
+  "source": "wikidot"
+ },
+ "130300": {
+  "normalMax": 10,
+  "paths": {
+   "2": 5,
+   "3": 5
+  },
+  "source": "wikidot"
+ },
+ "130400": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "130500": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "139000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "140000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "140100": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "140200": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "149000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "150000": {
+  "normalMax": 10,
+  "paths": {
+   "2": 5
+  },
+  "source": "wikidot"
+ },
+ "150100": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "150200": {
+  "normalMax": 10,
+  "paths": {
+   "2": 5
+  },
+  "source": "wikidot"
+ },
+ "150300": {
+  "normalMax": 10,
+  "paths": {
+   "2": 5
+  },
+  "source": "wikidot"
+ },
+ "150400": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "150500": {
+  "normalMax": 10,
+  "paths": {
+   "2": 5
+  },
+  "source": "wikidot"
+ },
+ "150600": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "150700": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "150800": {
+  "normalMax": 10,
+  "paths": {
+   "2": 5
+  },
+  "source": "wikidot"
+ },
+ "150900": {
+  "normalMax": 10,
+  "paths": {
+   "2": 5
+  },
+  "source": "wikidot"
+ },
+ "151000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "151100": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "151200": {
+  "normalMax": 5,
+  "paths": {},
+  "source": "wikidot"
+ },
+ "151300": {
+  "normalMax": 10,
+  "paths": {
+   "2": 5
+  },
+  "source": "wikidot"
+ },
+ "151400": {
+  "normalMax": 10,
+  "paths": {
+   "2": 5
+  },
+  "source": "wikidot"
+ },
+ "151500": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "159000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "160000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "160100": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "160200": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "160300": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "160400": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "160500": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "160600": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "160700": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "160800": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "169000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "none"
+ },
+ "170000": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "170100": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "170200": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ },
+ "170300": {
+  "normalMax": 0,
+  "paths": {},
+  "source": "fextralife"
+ }
+}

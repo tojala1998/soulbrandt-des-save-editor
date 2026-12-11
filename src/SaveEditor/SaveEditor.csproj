@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>DeS-Soulbrandt-SaveEditor</AssemblyName>
+    <RootNamespace>SaveEditor</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+    <NoWarn>$(NoWarn);CA1416;WFO1000</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\names.json" Link="names.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\names.json')" />
+    <None Include="..\..\data\weapon-max-levels.json" Link="weapon-max-levels.json" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\DarkUI\DarkUI.csproj" />
+  </ItemGroup>
+</Project>

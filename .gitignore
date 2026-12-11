@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+*.user
+Backups/
+# generated from a user's own copy of the game; never commit
+names.json
+# save files
+*USER.DAT
+*.editor-tmp

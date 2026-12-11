@@ -1,0 +1,255 @@
+using System.Buffers.Binary;
+using System.Text;
+
+namespace SaveEditor;
+
+// Reader/writer for Demon's Souls character files (USER.DAT) as Soulbrandt stores them.
+// Offsets verified on real Soulbrandt saves. Mirrors editor/core.js (which has the tests).
+public class Item
+{
+    public int OldIndex = -1;
+    public uint Cat, Id, Count, Idx1;
+    public ushort Misc1, Idx2;
+    public uint Misc2 = 0x01000000;
+    public uint[] Dur = new uint[2];
+    public bool IsNew;
+}
+
+public class Spell
+{
+    // Status values seen in real saves: 1 = not learned (the first 11 spells of every character), 3 = learned (Soul Arrow on a character created in game).
+    // The reference editor names 0 Unavailable, 1 Unknown, 2 Known, 3 Memorized, but a played character shows 3 on a spell that is learned, and memorizing is a separate slot table.
+    public static readonly string[] StatusNames = { "Unavailable", "Not learned", "Status 2 (unverified)", "Learned" };
+    public uint Status = 3, Id, Sort, Misc2;
+    public bool IsNew;
+}
+
+public class DesSave
+{
+    public const int Size = 0x40000;
+    // World-tendency slots in file order (confirmed from the reference editor: Nexus, W1, W4, W3, W5, W2; the 7th slot is unused there)
+    public static readonly string[] TendNames = { "Nexus", "1-x Boletarian Palace", "4-x Shrine of Storms", "3-x Tower of Latria", "5-x Valley of Defilement", "2-x Stonefang Tunnel", "(7th slot, unused by the game?)" };
+    public static readonly string[] StatNames = { "Vitality", "Intelligence", "Endurance", "Strength", "Dexterity", "Magic", "Faith", "Luck" };
+    public static readonly (string Name, int Start)[] Classes =
+    {
+        ("Soldier", 6), ("Knight", 4), ("Hunter", 6), ("Priest", 6), ("Magician", 6),
+        ("Wanderer", 6), ("Barbarian", 9), ("Thief", 9), ("Temple Knight", 4), ("Royalty", 1)
+    };
+    // category code in the file -> (key in names.json, label)
+    public static readonly (uint Code, string Key, string Label)[] Cats =
+    {
+        (0x00000000, "weapons", "Weapon"), (0x10000000, "armor", "Armor"),
+        (0x20000000, "accessories", "Ring"), (0x40000000, "goods", "Item")
+    };
+
+    const int OffKind = 0, OffWorld = 4, OffBlock = 5, OffStats = 0x7C, OffSouls = 0xBC, OffSoulMem = 0xC8, OffBought = 0xCC,
+        OffName = 0xD4, NameChars = 16, OffBody = 0xF6, OffCls = 0xFB, OffEquipPtr = 0x238, EquipPtrCount = 17, OffEquipId = 0x28C,
+        OffInvCount = 0x2D4, OffInv = 0x2DC, InvMax = 0x800, OffInvMirror = 0x10360, OffDur = 0x10364,
+        OffTendChar = 0x1EBF0, OffTendAreas = 0x1EBF8, TendAreaCount = 7,
+        OffSpellSlots = 0x102E0, OffMiracleSlots = 0x1030C, OffSpellCount = 0x143E8, OffSpells = 0x143EC, OffMemMagic = 0x102F0, OffMemMiracle = 0x1031C;
+    public const int SpellMax = 40;
+    public const uint EmptyPtr = 0xFFFFFFFF;
+
+    public byte[] Orig;
+    public string Name;
+    public int Cls, Body;
+    public int[] Stats = new int[8];
+    public uint Souls, SoulMem, Bought;
+    public int World, Block;
+    public float TendChar;
+    public float[] TendAreas = new float[TendAreaCount];
+    public uint[] EquipPtr = new uint[EquipPtrCount];   // as loaded (record numbers)
+    public Item[] Equip = new Item[EquipPtrCount];        // what is equipped now (edit this)
+    public const int EquipSlots = EquipPtrCount;
+    public List<Item> Items = new();
+    public List<Spell> Spells = new();
+    public uint SpellSlots, MiracleSlots;
+    // Memorized spells: one entry per spell in a list (7 magic entries from 0x102F0, 5 miracle entries from 0x1031C), unused entries 0xFFFFFFFF.
+    // Next to each list: [total slots][?][slots used][spells memorized]. Seen on a Royalty with Soul Arrow memorized: total 1, ?=0, used 1, count 1 (a Knight with none: 1,0,0,0).
+    // Which of the last two words is "used" and which is "count" is not proven (both are 1 in every sample), so they are written used-then-count.
+    public List<uint> MemMagic = new(), MemMiracle = new();
+    public const int MemMagicMax = 7, MemMiracleMax = 5;
+    // Slot cost of each spell (Fextralife; Cloak and Demon's Prank pages did not load, assumed 1)
+    public static readonly Dictionary<uint, int> SpellCost = new()
+    {
+        {1000,1},{1001,1},{1002,1},{1003,1},{1004,3},{1005,3},{1006,1},{1007,1},{1008,2},{1009,2},{1010,1},{1011,2},{1012,1},{1013,1},{1014,2},{1015,1},{1016,2},{1017,1},{1018,3},{1019,1},{1020,2},{1021,3},
+        {2000,2},{2001,2},{2002,2},{2003,2},{2004,1},{2005,1},{2006,1},{2007,1},{2008,1},{2009,2},{2010,1},{2011,1}
+    };
+    public static int CostOf(uint id) => SpellCost.TryGetValue(id, out var c) ? c : 1;
+    public int SlotsUsed(bool miracle) => (miracle ? MemMiracle : MemMagic).Sum(i => CostOf(i));
+    public uint SlotsTotal(bool miracle) => miracle ? MiracleSlots : SpellSlots;
+    // Menu sort keys the game stores per learned spell (the "Misc1" field in the reference editor). Observed: Soul Arrow 1, Flame Toss 11, Fire Spray 12,
+    // Enchant Weapon 21, Protection 31, Cloak 51, Water Veil 52, Demon's Prank 53; Heal 1, Antidote 3, Evacuate 7, Hidden Soul 8. The rest follow the same grouping (guessed).
+    public static readonly Dictionary<uint, uint> SortKey = new()
+    {
+        {1000,1},{1011,2},{1010,3},{1018,4},{1005,5},{1001,11},{1017,12},{1008,13},{1021,14},{1009,15},
+        {1003,21},{1004,22},{1014,23},{1013,31},{1020,32},{1006,41},{1016,42},{1019,43},{1002,44},{1012,51},{1015,52},{1007,53},
+        {2010,1},{2006,2},{2011,3},{2002,4},{2004,5},{2003,6},{2008,7},{2007,8},{2009,9},{2000,10},{2001,11},{2005,12}
+    };
+    byte[] emptyRecord;
+
+    static uint U32(byte[] b, int o) => BinaryPrimitives.ReadUInt32BigEndian(b.AsSpan(o));
+    static ushort U16(byte[] b, int o) => BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(o));
+    static float F32(byte[] b, int o) => BitConverter.Int32BitsToSingle((int)U32(b, o));
+    static void W32(byte[] b, int o, uint v) => BinaryPrimitives.WriteUInt32BigEndian(b.AsSpan(o), v);
+    static void W16(byte[] b, int o, ushort v) => BinaryPrimitives.WriteUInt16BigEndian(b.AsSpan(o), v);
+    static void WF(byte[] b, int o, float v) => W32(b, o, (uint)BitConverter.SingleToInt32Bits(v));
+
+    public static DesSave Parse(byte[] bytes)
+    {
+        if (bytes.Length != Size) throw new InvalidDataException($"Not a character file: expected {Size} bytes, got {bytes.Length}.");
+        if (U32(bytes, OffKind) != 0x19) throw new InvalidDataException("Not a character file (first word is not 0x19). The slot list file (04USER.DAT) can't be edited here.");
+        var m = new DesSave { Orig = (byte[])bytes.Clone() };
+        var sb = new StringBuilder();
+        for (int i = 0; i < NameChars; i++) { int c = U16(bytes, OffName + i * 2); if (c == 0) break; sb.Append((char)c); }
+        m.Name = sb.ToString();
+        m.Cls = bytes[OffCls]; m.Body = bytes[OffBody];
+        for (int i = 0; i < 8; i++) m.Stats[i] = (int)U32(bytes, OffStats + 8 * i + 4);
+        m.Souls = U32(bytes, OffSouls); m.SoulMem = U32(bytes, OffSoulMem); m.Bought = U32(bytes, OffBought);
+        m.World = bytes[OffWorld]; m.Block = bytes[OffBlock];
+        m.TendChar = F32(bytes, OffTendChar);
+        for (int i = 0; i < TendAreaCount; i++) m.TendAreas[i] = F32(bytes, OffTendAreas + 8 * i);
+        for (int i = 0; i < EquipPtrCount; i++) m.EquipPtr[i] = U32(bytes, OffEquipPtr + 4 * i);
+        uint n = U32(bytes, OffInvCount);
+        if (n > InvMax) throw new InvalidDataException("Inventory count out of range: " + n);
+        for (int i = 0; i < n; i++)
+        {
+            int o = OffInv + i * 0x20;
+            uint cat = U32(bytes, o);
+            if (cat == 0xFFFFFFFF) continue;
+            uint idx1 = U32(bytes, o + 0xC);
+            m.Items.Add(new Item
+            {
+                OldIndex = i, Cat = cat, Id = U32(bytes, o + 4), Count = U32(bytes, o + 8), Idx1 = idx1,
+                Misc1 = U16(bytes, o + 0x10), Idx2 = U16(bytes, o + 0x12), Misc2 = U32(bytes, o + 0x14),
+                Dur = new[] { U32(bytes, OffDur + (int)idx1 * 8), U32(bytes, OffDur + (int)idx1 * 8 + 4) }
+            });
+        }
+        for (int i = 0; i < EquipPtrCount; i++) m.Equip[i] = m.EquipPtr[i] == EmptyPtr ? null : m.Items.FirstOrDefault(x => x.OldIndex == (int)m.EquipPtr[i]);
+        m.SpellSlots = U32(bytes, OffSpellSlots); m.MiracleSlots = U32(bytes, OffMiracleSlots);
+        for (int i = 0; i < MemMagicMax; i++) { var v = U32(bytes, OffMemMagic + 4 * i); if (v != 0xFFFFFFFF) m.MemMagic.Add(v); }
+        for (int i = 0; i < MemMiracleMax; i++) { var v = U32(bytes, OffMemMiracle + 4 * i); if (v != 0xFFFFFFFF) m.MemMiracle.Add(v); }
+        uint sn = U32(bytes, OffSpellCount);
+        if (sn > 64) throw new InvalidDataException("Spell count out of range: " + sn);
+        for (int i = 0; i < sn; i++)
+        {
+            int so = OffSpells + i * 16;
+            m.Spells.Add(new Spell { Status = U32(bytes, so), Id = U32(bytes, so + 4), Sort = U32(bytes, so + 8), Misc2 = U32(bytes, so + 12) });
+        }
+        int er = OffInv + (int)n * 0x20;
+        m.emptyRecord = n < InvMax ? bytes[er..(er + 0x20)] : new byte[0x20];
+        return m;
+    }
+
+    public int Level => Stats.Sum() - 80;
+    public int ClassStart => Cls < Classes.Length ? Classes[Cls].Start : 1;
+    public string ClassName => Cls < Classes.Length ? Classes[Cls].Name : "Unknown class";
+    public bool IsEquipped(Item it) => it.OldIndex >= 0 && EquipPtr.Contains((uint)it.OldIndex);
+
+    public static Item NewItem(uint cat, uint id, uint count)
+    {
+        bool gear = cat == 0 || cat == 0x10000000;
+        return new Item { Cat = cat, Id = id, Count = count, IsNew = true, Dur = gear ? new uint[] { 999, 0 } : new uint[] { 0, 0 } };
+    }
+
+    public byte[] Serialize()
+    {
+        var o = (byte[])Orig.Clone();
+        int lvl = 0;
+        for (int i = 0; i < 8; i++)
+        {
+            uint s = (uint)Math.Clamp(Stats[i], 1, 99); lvl += (int)s;
+            W32(o, OffStats + 8 * i, s); W32(o, OffStats + 8 * i + 4, s);
+        }
+        lvl -= 80;
+        W32(o, OffBought, (uint)Math.Max(0, lvl - ClassStart));
+        W32(o, OffSouls, Math.Min(Souls, 999999999u));
+        o[OffCls] = (byte)Cls;
+        for (int i = 0; i < NameChars; i++) W16(o, OffName + i * 2, i < (Name ?? "").Length ? (ushort)Name[i] : (ushort)0);
+        WF(o, OffTendChar, TendChar);
+        for (int i = 0; i < TendAreaCount; i++) { WF(o, OffTendAreas + 8 * i, TendAreas[i]); WF(o, OffTendAreas + 8 * i + 4, TendAreas[i]); }
+        uint oldCount = U32(Orig, OffInvCount);
+        int n = Items.Count;
+        if (n > InvMax) throw new InvalidOperationException("Too many items (max " + InvMax + ").");
+        for (int i = 0; i < Math.Max(n, (int)oldCount); i++)
+        {
+            int ro = OffInv + i * 0x20;
+            if (i < n)
+            {
+                var it = Items[i];
+                W32(o, ro, it.Cat); W32(o, ro + 4, it.Id); W32(o, ro + 8, it.Count); W32(o, ro + 0xC, (uint)i);
+                W16(o, ro + 0x10, it.Misc1); W16(o, ro + 0x12, (ushort)i); W32(o, ro + 0x14, it.Misc2);
+                W32(o, ro + 0x18, 0); W32(o, ro + 0x1C, 0);
+                W32(o, OffDur + i * 8, it.Dur[0]); W32(o, OffDur + i * 8 + 4, it.Dur[1]);
+            }
+            else
+            {
+                Array.Copy(emptyRecord, 0, o, ro, 0x20);
+                W32(o, OffDur + i * 8, 0); W32(o, OffDur + i * 8 + 4, 0);
+            }
+        }
+        W32(o, OffInvCount, (uint)n); W32(o, OffInvMirror, (uint)n);
+        for (int i = 0; i < EquipPtrCount; i++)
+        {
+            int k = Equip[i] == null ? -1 : Items.IndexOf(Equip[i]);
+            if (k >= 0) { W32(o, OffEquipPtr + 4 * i, (uint)k); W32(o, OffEquipId + 4 * i, Equip[i].Id); }
+            else if (EquipPtr[i] != EmptyPtr) { W32(o, OffEquipPtr + 4 * i, EmptyPtr); W32(o, OffEquipId + 4 * i, EmptyPtr); }
+        }
+        W32(o, OffSpellSlots, SpellSlots); W32(o, OffMiracleSlots, MiracleSlots);
+        var origP = Parse(Orig);
+        if (!origP.MemMagic.SequenceEqual(MemMagic) || !origP.MemMiracle.SequenceEqual(MemMiracle))
+        {
+            if (MemMagic.Count > MemMagicMax || MemMiracle.Count > MemMiracleMax) throw new InvalidOperationException("Too many memorized spells.");
+            for (int i = 0; i < MemMagicMax; i++) W32(o, OffMemMagic + 4 * i, i < MemMagic.Count ? MemMagic[i] : 0xFFFFFFFF);
+            for (int i = 0; i < MemMiracleMax; i++) W32(o, OffMemMiracle + 4 * i, i < MemMiracle.Count ? MemMiracle[i] : 0xFFFFFFFF);
+            W32(o, OffSpellSlots + 8, (uint)SlotsUsed(false)); W32(o, OffSpellSlots + 12, (uint)MemMagic.Count);
+            W32(o, OffMiracleSlots + 8, (uint)SlotsUsed(true)); W32(o, OffMiracleSlots + 12, (uint)MemMiracle.Count);
+        }
+        uint oldSn = U32(Orig, OffSpellCount);
+        if (Spells.Count > SpellMax) throw new InvalidOperationException("Too many spells (max " + SpellMax + ").");
+        for (int i = 0; i < Math.Max(Spells.Count, (int)oldSn); i++)
+        {
+            int so = OffSpells + i * 16;
+            if (i < Spells.Count) { var s = Spells[i]; W32(o, so, s.Status); W32(o, so + 4, s.Id); W32(o, so + 8, s.Sort); W32(o, so + 12, s.Misc2); }
+            else { W32(o, so, 0); W32(o, so + 4, 0xFFFFFFFF); W32(o, so + 8, 0xFFFFFFFF); W32(o, so + 12, 0); }
+        }
+        W32(o, OffSpellCount, (uint)Spells.Count);
+        return o;
+    }
+
+    public static Func<uint, string> SpellNamer = id => id.ToString();
+    static string SpellName(uint id) => SpellNamer(id);
+
+    // Human-readable list of what differs from the file as loaded.
+    public List<string> Changes(Func<Item, string> itemName)
+    {
+        var o = Parse(Orig); var c = new List<string>();
+        if (o.Name != Name) c.Add($"Name: {o.Name} -> {Name}");
+        if (o.Cls != Cls) c.Add($"Class: {o.ClassName} -> {ClassName}");
+        for (int i = 0; i < 8; i++) if (o.Stats[i] != Stats[i]) c.Add($"{StatNames[i]}: {o.Stats[i]} -> {Stats[i]}");
+        if (o.Level != Level) c.Add($"Soul Level: {o.Level} -> {Level}");
+        if (o.Souls != Souls) c.Add($"Souls: {o.Souls:N0} -> {Souls:N0}");
+        if (o.TendChar != TendChar) c.Add($"Character tendency: {o.TendChar:0.##} -> {TendChar:0.##}");
+        for (int i = 0; i < TendAreaCount; i++) if (o.TendAreas[i] != TendAreas[i]) c.Add($"{TendNames[i]} tendency: {o.TendAreas[i]:0.##} -> {TendAreas[i]:0.##}");
+        foreach (var it in o.Items) if (!Items.Any(x => x.OldIndex == it.OldIndex)) c.Add("Removed: " + itemName(it));
+        foreach (var it in Items)
+        {
+            if (it.IsNew) c.Add($"Added: {itemName(it)} x{it.Count}");
+            else { var old = o.Items.FirstOrDefault(x => x.OldIndex == it.OldIndex); if (old != null && old.Count != it.Count) c.Add($"Count: {itemName(it)} {old.Count} -> {it.Count}"); if (old != null && old.Id != it.Id) c.Add($"Changed: {itemName(old)} -> {itemName(it)}"); }
+        }
+        if (o.SpellSlots != SpellSlots) c.Add($"Spell slots: {o.SpellSlots} -> {SpellSlots}");
+        if (o.MiracleSlots != MiracleSlots) c.Add($"Miracle slots: {o.MiracleSlots} -> {MiracleSlots}");
+        foreach (var s in o.Spells) if (!Spells.Any(x => x.Id == s.Id)) c.Add("Spell removed: " + SpellName(s.Id));
+        foreach (var s in Spells) if (!o.Spells.Any(x => x.Id == s.Id)) c.Add("Spell added: " + SpellName(s.Id) + " (" + Spell.StatusNames[Math.Min(s.Status, 3u)] + ")");
+        foreach (var s in Spells) { var os = o.Spells.FirstOrDefault(x => x.Id == s.Id); if (os != null && os.Status != s.Status) c.Add($"Spell status: {SpellName(s.Id)} {Spell.StatusNames[Math.Min(os.Status, 3u)]} -> {Spell.StatusNames[Math.Min(s.Status, 3u)]}"); }
+        foreach (var id in MemMagic.Concat(MemMiracle)) if (!o.MemMagic.Contains(id) && !o.MemMiracle.Contains(id)) c.Add("Memorized: " + SpellName(id));
+        foreach (var id in o.MemMagic.Concat(o.MemMiracle)) if (!MemMagic.Contains(id) && !MemMiracle.Contains(id)) c.Add("No longer memorized: " + SpellName(id));
+        var oe = o.Equip;
+        for (int i = 0; i < EquipPtrCount; i++)
+        {
+            string a = oe[i] == null ? "(none)" : itemName(oe[i]), b = Equip[i] == null ? "(none)" : itemName(Equip[i]);
+            if (a != b) c.Add($"Equipment slot {i}: {a} -> {b}");
+        }
+        return c;
+    }
+}

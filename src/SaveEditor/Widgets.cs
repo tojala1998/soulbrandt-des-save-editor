@@ -1,0 +1,206 @@
+using System.Drawing;
+using DarkUI.Config;
+using DarkUI.Controls;
+
+namespace SaveEditor;
+
+public record Entry(string Text, object Tag);
+
+// A text box that opens a filtered pick-list while you type (substring search). Pick with the mouse, Up/Down + Enter.
+public class SearchBox : Control
+{
+    readonly DarkTextBox tb = new();
+    readonly Popup popup;
+    List<Entry> all = new();
+    List<Entry> shown = new();
+    bool suppress;
+    string display = "";
+    public event Action<Entry> Picked;
+
+    class Popup : Form
+    {
+        public readonly DarkListView List = new() { Dock = DockStyle.Fill, ItemHeight = 22 };
+        public Popup()
+        {
+            FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
+            TopMost = true; BackColor = Colors.DarkBorder; Padding = new Padding(1);
+            Controls.Add(List);
+        }
+        protected override bool ShowWithoutActivation => true;
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x0021) { m.Result = (IntPtr)3; return; } // WM_MOUSEACTIVATE -> MA_NOACTIVATE: clicking the list must not steal keyboard focus
+            base.WndProc(ref m);
+        }
+        protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80; return p; } }
+    }
+
+    public SearchBox()
+    {
+        Height = 26;
+        tb.Dock = DockStyle.Fill; Controls.Add(tb);
+        popup = new Popup();
+        popup.List.SelectedIndicesChanged += (s, e) =>
+        {
+            if (suppress || popup.List.SelectedIndices.Count == 0) return;
+            Pick(shown[popup.List.SelectedIndices[0]]);
+        };
+        bool justEntered = false;
+        tb.Enter += (s, e) => { justEntered = true; BeginInvoke(() => { tb.SelectAll(); Refill(""); }); };
+        tb.Leave += (s, e) => { Close(); tb.Text = display; };
+        tb.TextChanged += (s, e) => { if (suppress || !tb.Focused) return; Refill(tb.Text); };
+        tb.MouseUp += (s, e) => { if (justEntered) { tb.SelectAll(); justEntered = false; } if (!popup.Visible) Refill(""); };
+        tb.KeyDown += (s, e) =>
+        {
+            if (e.KeyCode == Keys.Escape) { Close(); tb.Text = display; e.Handled = true; }
+            else if (e.KeyCode == Keys.Down || e.KeyCode == Keys.Up)
+            {
+                if (!popup.Visible) { Refill(""); }
+                int n = shown.Count; if (n == 0) return;
+                int cur = popup.List.SelectedIndices.Count > 0 ? popup.List.SelectedIndices[0] : -1;
+                cur = Math.Clamp(cur + (e.KeyCode == Keys.Down ? 1 : -1), 0, n - 1);
+                suppress = true; popup.List.SelectItem(cur); popup.List.EnsureVisible(); suppress = false;
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.Enter)
+            {
+                if (shown.Count > 0)
+                {
+                    int cur = popup.List.SelectedIndices.Count > 0 ? popup.List.SelectedIndices[0] : 0;
+                    Pick(shown[cur]);
+                }
+                e.Handled = e.SuppressKeyPress = true;
+            }
+        };
+    }
+
+    public void SetEntries(IEnumerable<Entry> entries) { all = entries.ToList(); }
+    public void SetDisplay(string text) { display = text ?? ""; suppress = true; tb.Text = display; suppress = false; }
+    public new bool Enabled { get => tb.Enabled; set => tb.Enabled = value; }
+
+    void Pick(Entry e)
+    {
+        Close(); SetDisplay(e.Text);
+        Picked?.Invoke(e);
+        tb.SelectAll();
+    }
+
+    void Refill(string q)
+    {
+        q = q.Trim();
+        shown = (q.Length == 0 || q == display ? all : all.Where(x => x.Text.Contains(q, StringComparison.OrdinalIgnoreCase))).Take(300).ToList();
+        suppress = true;
+        popup.List.Items.Clear();
+        foreach (var x in shown) popup.List.Items.Add(new DarkUI.Controls.DarkListItem(x.Text));
+        suppress = false;
+        if (shown.Count == 0) { Close(); return; }
+        popup.Size = new Size(Math.Max(Width, 260), Math.Min(shown.Count, 12) * 22 + 4);
+        popup.Location = tb.PointToScreen(new Point(0, tb.Height));
+        if (!popup.Visible) { popup.Show(FindForm()); if (!tb.Focused) tb.Focus(); }
+    }
+
+    void Close() { if (popup.Visible) popup.Hide(); }
+    protected override void Dispose(bool disposing) { if (disposing) popup.Dispose(); base.Dispose(disposing); }
+}
+
+// Small owner-drawn "+N" button for the upgrade strip: greyed out when that level doesn't exist for the item.
+public class LevelBtn : Control
+{
+    public bool On, Available = true;
+    public LevelBtn() { SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true); Cursor = Cursors.Hand; }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var back = !Available ? Colors.DarkBackground : On ? Colors.BlueSelection : Colors.LightBackground;
+        using (var b = new SolidBrush(back)) g.FillRectangle(b, ClientRectangle);
+        using (var p = new Pen(On && Available ? Color.FromArgb(200, 90, 70) : Colors.LightBorder)) g.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+        var fc = !Available ? Color.FromArgb(75, 75, 75) : Colors.LightText;
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, fc, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+    }
+    protected override void OnClick(EventArgs e) { if (Available) base.OnClick(e); }
+}
+
+// Upgrade path chips + level buttons for one weapon record. Levels (and paths) that don't exist are greyed out.
+public class LevelStrip : Panel
+{
+    readonly List<LevelBtn> chips = new();
+    readonly LevelBtn[] btns = new LevelBtn[11];
+    List<int> paths = new();
+    Item item; Names names;
+    public event Action Changed;
+
+    public LevelStrip()
+    {
+        Height = 56; Width = 400;
+        for (int i = 0; i < 11; i++)
+        {
+            int lv = i;
+            btns[i] = new LevelBtn { Text = "+" + i, Size = new Size(33, 24), Available = false, Font = new Font("Segoe UI", 8.5f) };
+            btns[i].Click += (s, e) => SetLevel(lv);
+            Controls.Add(btns[i]);
+        }
+        Resize += (s, e) => LayoutAll();
+    }
+
+    bool Ok(uint fam, int path, int level)
+    {
+        if (path > 0 && level < 1) return false;
+        uint id = Names.IdFor(fam, path, level);
+        int off = (int)(id % 100);
+        return Names.PathOf(off) == path && Names.LevelOf(off) == level && names.Has(0, id);
+    }
+
+    void LayoutAll()
+    {
+        int gap = 2, bw = Math.Max(20, (Width - gap * 10) / 11);
+        for (int i = 0; i < 11; i++) { btns[i].Size = new Size(bw, 24); btns[i].Location = new Point(i * (bw + gap), 30); }
+        if (chips.Count > 0)
+        {
+            int cw = Math.Min(86, (Width - gap * (chips.Count - 1)) / chips.Count);
+            for (int i = 0; i < chips.Count; i++) { chips[i].Size = new Size(cw, 24); chips[i].Location = new Point(i * (cw + gap), 0); }
+        }
+    }
+
+    public void Bind(Item it, Names n)
+    {
+        item = it; names = n;
+        foreach (var c in chips) { Controls.Remove(c); c.Dispose(); }
+        chips.Clear(); paths = new();
+        bool ok = it != null && it.Cat == 0 && names.Table("weapons").ContainsKey(it.Id);
+        if (ok)
+        {
+            uint fam = it.Id / 100;
+            paths = names.PathsOf(fam);
+            int off = (int)(it.Id % 100), cp = Names.PathOf(off), lv = Names.LevelOf(off);
+            foreach (var p in paths)
+            {
+                int pp = p;
+                var chip = new LevelBtn { Text = names.PathLabel(fam, p), On = p == cp, Available = true, Font = new Font("Segoe UI", 8f) };
+                chip.Click += (s, e) => SetPath(pp);
+                chips.Add(chip); Controls.Add(chip);
+            }
+            for (int i = 0; i < 11; i++) { btns[i].Available = Ok(fam, cp, i); btns[i].On = i == lv; btns[i].Invalidate(); }
+        }
+        else for (int i = 0; i < 11; i++) { btns[i].Available = false; btns[i].On = false; btns[i].Invalidate(); }
+        LayoutAll();
+    }
+
+    void SetLevel(int lv)
+    {
+        if (item == null) return;
+        uint fam = item.Id / 100; int cp = Names.PathOf((int)(item.Id % 100));
+        if (!Ok(fam, cp, lv)) return;
+        uint id = Names.IdFor(fam, cp, lv);
+        item.Id = id; Bind(item, names); Changed?.Invoke();
+    }
+
+    void SetPath(int p)
+    {
+        if (item == null) return;
+        uint fam = item.Id / 100; int curLv = Names.LevelOf((int)(item.Id % 100));
+        uint id = 0;
+        foreach (var lv in new[] { curLv, 1, 0 }) { if (Ok(fam, p, lv)) { id = Names.IdFor(fam, p, lv); break; } }
+        if (id == 0) return;
+        item.Id = id; Bind(item, names); Changed?.Invoke();
+    }
+}
