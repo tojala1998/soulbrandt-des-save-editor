@@ -565,6 +565,18 @@ public class MainForm : DarkForm
             RefreshSpells(); UpdateStatus();
         };
         spellList.SelectedIndicesChanged += (s, e) => btnSpellRemove.Enabled = SelectedSpell() != null;
+        // Double-click a learned spell: memorize it in the first free slot, if the slots have room for it.
+        spellList.DoubleClick += (s, e) =>
+        {
+            var sp = SelectedSpell(); if (sp == null || save == null || IsMem(sp.Id)) return;
+            bool miracle = sp.Id >= 2000;
+            var mem = miracle ? save.MemMiracle : save.MemMagic;
+            int free = (int)save.SlotsTotal(miracle) - save.SlotsUsed(miracle);
+            int cap = miracle ? DesSave.MemMiracleMax : DesSave.MemMagicMax;
+            if (mem.Count >= cap || DesSave.CostOf(sp.Id) > free) return;
+            mem.Add(sp.Id);
+            RefreshSpells(); UpdateStatus();
+        };
 
         // ---- column 5: inventory (the list takes all the spare height; the add-an-item block sits at the bottom)
         var c5 = Col("INVENTORY", 330, 0);
