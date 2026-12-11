@@ -61,6 +61,7 @@ public class DesSave
         (0x20000000, "accessories", "Ring"), (0x40000000, "goods", "Item")
     };
 
+    const int OffHpCur = 0x50, OffHpMax = 0x54, OffHpBase = 0x58, OffMpCur = 0x5C, OffMpMax = 0x60, OffMpBase = 0x64, OffStamina = 0x6C;   // stamina is written three times in a row (0x6C, 0x70, 0x74)
     const int OffKind = 0, OffWorld = 4, OffBlock = 5, OffStats = 0x7C, OffSouls = 0xBC, OffSoulMem = 0xC8, OffBought = 0xCC,
         OffName = 0xD4, NameChars = 16, OffBody = 0xF6, OffCls = 0xFB, OffEquipPtr = 0x238, EquipPtrCount = 18, OffEquipId = 0x28C,
         OffInvCount = 0x2D4, OffInv = 0x2DC, InvMax = 0x800, OffInvMirror = 0x10360, OffDur = 0x10364,
@@ -74,6 +75,8 @@ public class DesSave
     public int Cls, Body;
     public int[] Stats = new int[8];
     public uint Souls, SoulMem, Bought;
+    uint loadedHpCur, loadedHpMax, loadedHpBase, loadedMpCur, loadedMpMax, loadedMpBase, loadedStamina;   // the bars as the file had them
+    bool loadedCling;                                                                                       // Cling Ring on when it was loaded
     public int World, Block;
     public float TendChar;
     public float[] TendAreas = new float[TendAreaCount];
@@ -151,6 +154,9 @@ public class DesSave
             });
         }
         for (int i = 0; i < EquipPtrCount; i++) m.Equip[i] = m.EquipPtr[i] == EmptyPtr ? null : m.Items.FirstOrDefault(x => x.OldIndex == (int)m.EquipPtr[i]);
+        m.loadedHpCur = U32(bytes, OffHpCur); m.loadedHpMax = U32(bytes, OffHpMax); m.loadedHpBase = U32(bytes, OffHpBase);
+        m.loadedMpCur = U32(bytes, OffMpCur); m.loadedMpMax = U32(bytes, OffMpMax); m.loadedMpBase = U32(bytes, OffMpBase); m.loadedStamina = U32(bytes, OffStamina);
+        m.loadedCling = m.HasCling();
         m.SpellSlots = U32(bytes, OffSpellSlots); m.MiracleSlots = U32(bytes, OffMiracleSlots);
         for (int i = 0; i < MemMagicMax; i++) { var v = U32(bytes, OffMemMagic + 4 * i); if (v != 0xFFFFFFFF) m.MemMagic.Add(v); }
         for (int i = 0; i < MemMiracleMax; i++) { var v = U32(bytes, OffMemMiracle + 4 * i); if (v != 0xFFFFFFFF) m.MemMiracle.Add(v); }
@@ -195,6 +201,51 @@ public class DesSave
         return new Item { Cat = cat, Id = id, Count = count, IsNew = true, Dur = gear ? new uint[] { 999, 0 } : new uint[] { 0, 0 } };
     }
 
+    // ---- max HP, MP and stamina
+    // The save keeps these bars as fixed numbers and the game does not work them out again when it loads, so the editor writes them.
+    // Base values come from DesCurves (the game's tables). The bar maxima then follow the form and gear, as the planner and real saves show:
+    //  - Body form: max HP is the base. Soul form: base x the character tendency factor (0.405 to 0.5) x 1.4 with the Cling Ring.
+    //    The tendency factor is not worked out from the tendencies here; it is read back from the loaded file (the one candidate that reproduces its numbers).
+    //  - Max MP is the base x 1.2 for a Silver Coronet, x 1.2 for a Silver Catalyst and x 0.5 for an Insanity Catalyst (any hand slot), rounded down.
+    //  - Stamina has no modifiers. Current HP and MP are filled up when their maximum changes, else left as they were.
+    public readonly record struct VitalValues(uint HpCur, uint HpMax, uint HpBase, uint MpCur, uint MpMax, uint MpBase, uint Stamina);
+    static readonly decimal[] SoulFormFactors = { 0.405m, 0.4275m, 0.45m, 0.475m, 0.5m };
+
+    bool HasCling() => Equip.Length > 12 && (IsRing(Equip[11], 113) || IsRing(Equip[12], 113));
+    static bool IsRing(Item it, uint id) => it != null && it.Cat == 0x20000000 && it.Id == id;
+
+    public VitalValues Vitals()
+    {
+        uint hpBase = (uint)DesCurves.MaxHp(Stats[0]), mpBase = (uint)DesCurves.MaxMp(Stats[1]), stamina = (uint)DesCurves.MaxStamina(Stats[2]);
+        // HP: which form the file was in, and its tendency factor
+        decimal oldCling = loadedCling ? 1.4m : 1m, factor = 1m;
+        bool body = loadedHpBase == 0 || loadedHpMax >= loadedHpBase;
+        if (!body)
+        {
+            // The file's maximum may date from before the Cling Ring was put on or taken off, so try the ring both ways (the loaded gear first).
+            decimal? hit = null;
+            foreach (var c in new[] { oldCling, loadedCling ? 1m : 1.4m })
+            {
+                foreach (var t in SoulFormFactors) if (Math.Floor(loadedHpBase * t * c) == loadedHpMax) { hit = t; break; }
+                if (hit != null) break;
+            }
+            factor = hit ?? (decimal)loadedHpMax / (loadedHpBase * oldCling);
+        }
+        uint hpMax = body ? hpBase : (uint)Math.Floor(hpBase * factor * (HasCling() ? 1.4m : 1m));
+        // MP: gear
+        decimal mult = 1m;
+        if (Equip.Length > 6 && Equip[6] is Item head && head.Cat == 0x10000000 && head.Id == 100100) mult *= 1.2m;
+        for (int i = 0; i < 4; i++)
+            if (Equip[i] is Item w && w.Cat == 0)
+            {
+                if (w.Id / 100 == 901) mult *= 1.2m;        // Silver Catalyst
+                else if (w.Id / 100 == 902) mult *= 0.5m;   // Insanity Catalyst
+            }
+        uint mpMax = (uint)Math.Floor(mpBase * mult);
+        uint hpCur = hpMax != loadedHpMax ? hpMax : loadedHpCur, mpCur = mpMax != loadedMpMax ? mpMax : loadedMpCur;
+        return new VitalValues(hpCur, hpMax, hpBase, mpCur, mpMax, mpBase, stamina);
+    }
+
     public byte[] Serialize()
     {
         var o = (byte[])Orig.Clone();
@@ -208,6 +259,10 @@ public class DesSave
         W32(o, OffBought, (uint)Math.Max(0, lvl - ClassStart));
         W32(o, OffSouls, Math.Min(Souls, 999999999u));
         W32(o, OffSoulMem, SoulMem);
+        var v = Vitals();
+        W32(o, OffHpCur, v.HpCur); W32(o, OffHpMax, v.HpMax); W32(o, OffHpBase, v.HpBase);
+        W32(o, OffMpCur, v.MpCur); W32(o, OffMpMax, v.MpMax); W32(o, OffMpBase, v.MpBase);
+        for (int k = 0; k < 3; k++) W32(o, OffStamina + 4 * k, v.Stamina);
         o[OffCls] = (byte)Cls;
         for (int i = 0; i < NameChars; i++) W16(o, OffName + i * 2, i < (Name ?? "").Length ? (ushort)Name[i] : (ushort)0);
         WF(o, OffTendChar, TendChar);
@@ -276,6 +331,8 @@ public class DesSave
         if (o.SoulMem != SoulMem) c.Add($"Soul memory: {o.SoulMem:N0} -> {SoulMem:N0}");
         if (o.TendChar != TendChar) c.Add($"Character tendency: {o.TendChar:0.##} -> {TendChar:0.##}");
         for (int i = 0; i < TendAreaCount; i++) if (o.TendAreas[i] != TendAreas[i]) c.Add($"{TendNames[i]} tendency: {o.TendAreas[i]:0.##} -> {TendAreas[i]:0.##}");
+        var vt = Vitals();
+        bool vitalsChanged = vt.HpMax != o.loadedHpMax || vt.MpMax != o.loadedMpMax || vt.Stamina != o.loadedStamina;
         foreach (var it in o.Items) if (!Items.Any(x => x.OldIndex == it.OldIndex)) c.Add("Removed: " + itemName(it));
         foreach (var it in Items)
         {
@@ -294,6 +351,13 @@ public class DesSave
         {
             string a = oe[i] == null ? "(none)" : itemName(oe[i]), b = Equip[i] == null ? "(none)" : itemName(Equip[i]);
             if (a != b) c.Add($"Equipment slot {i}: {a} -> {b}");
+        }
+        // Max HP, MP and stamina follow the stats (and some gear); listed only next to another change so an untouched file never shows one.
+        if (c.Count > 0 && vitalsChanged)
+        {
+            if (vt.HpMax != o.loadedHpMax) c.Add($"Max HP: {o.loadedHpMax:N0} -> {vt.HpMax:N0}");
+            if (vt.MpMax != o.loadedMpMax) c.Add($"Max MP: {o.loadedMpMax:N0} -> {vt.MpMax:N0}");
+            if (vt.Stamina != o.loadedStamina) c.Add($"Stamina: {o.loadedStamina:N0} -> {vt.Stamina:N0}");
         }
         return c;
     }

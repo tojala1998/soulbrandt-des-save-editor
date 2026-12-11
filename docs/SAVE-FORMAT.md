@@ -9,6 +9,9 @@ Where a field matches what Wulf2k's [DeS-SaveEdit](https://github.com/Wulf2k/DeS
 | Offset | Size | Field |
 |---|---|---|
 | `0x04` / `0x05` | byte | world / block (where the character is) |
+| `0x50` / `0x54` / `0x58` | 3 × u32 | HP: current, maximum now, base maximum (see "Max HP, MP and stamina" below) |
+| `0x5C` / `0x60` / `0x64` | 3 × u32 | MP: current, maximum now, base maximum |
+| `0x6C`, `0x70`, `0x74` | 3 × u32 | stamina (the same number three times) |
 | `0x7C + 8·i` and `+4` | 2 × u32 | stat *i*, stored twice (base, current). Order: VIT, INT, END, STR, DEX, MAG, FAI, LCK |
 | `0xBC` | u32 | souls held |
 | `0xC8` | u32 | soul memory (see below) |
@@ -75,3 +78,14 @@ Positive is white, negative is black. The range and scale are not confirmed.
 ## Two generations
 
 The game writes each character to a numbered file and keeps the previous generation (`USER.DAT` and `2USER.DAT`, `102USER.DAT` and `202USER.DAT`, and so on). It loads the newer one and deletes the oldest on the next save. The slot-list files (`04USER.DAT`, `204USER.DAT`) are refreshed by the game when it saves a character, so an edit shows its old level in the list until you load and save once in game.
+
+## Max HP, MP and stamina
+
+These are stored as fixed numbers and the game does not recalculate them when it loads a save (editing only the stats leaves them stale: a Vitality 40 character kept the HP of its old Vitality). Resistances, defense, attack ratings and the equip and item burdens are not stored anywhere in the file; the game works those out live, so changing stats updates them.
+
+Base values by stat level (`DesCurves.cs`): HP by Vitality (8-99, the Mugen Monkey planner's table), MP by Intelligence (7-99) and stamina by Endurance (8-99, 160 from Endurance 40 up) from the Seesaa Demon's Souls wiki. Checked against 16 values from real saves, all exact.
+
+The maximum now (`0x54`, `0x60`) follows the base:
+- HP in body form is the base. In soul form it is `floor(base x f)`, f being the tendency factor (0.405, 0.4275, 0.45, 0.475 or 0.5), times 1.4 with a Cling Ring on. The editor reads f back from the loaded file instead of working it out from the tendencies.
+- MP is `floor(base x gear)`: x1.2 Silver Coronet, x1.2 Silver Catalyst and x0.5 Insanity Catalyst (in any hand slot).
+- Current HP and MP are filled up when their maximum changes.
