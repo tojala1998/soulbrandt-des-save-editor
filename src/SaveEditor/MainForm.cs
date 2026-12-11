@@ -447,10 +447,10 @@ public class MainForm : DarkForm
         c1.Controls.Add(At(new DarkLabel { Text = "Souls held", AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, 410));
         c1.Controls.Add(At(souls, 172, 406, 90));
         souls.ValueChanged += (s, e) => { if (loading) return; save.Souls = (uint)souls.Value; UpdateStatus(); };
-        c1.Controls.Add(At(new DarkLabel { Text = "Soul memory", AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, 446));
-        c1.Controls.Add(At(soulMem, 148, 442, 118));
+        c1.Controls.Add(At(new DarkLabel { Text = "Soul memory (est.)", AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, 446));
+        c1.Controls.Add(At(soulMem, 160, 442, 106));
         soulMem.Enabled = false; soulMem.ThousandsSeparator = true;
-        tips.SetToolTip(soulMem, "For reference only: the loaded soul memory plus (or minus) the souls the level changes cost. Can go below 0 here. The editor does not change soul memory in the save.");
+        tips.SetToolTip(soulMem, "An estimate, for reference only: the loaded soul memory plus (or minus) the souls the level changes cost. Nobody has confirmed the game counts levels this way, and the editor does not change soul memory in the save.");
         c1.Controls.Add(At(new DarkLabel { Text = "CHAR. TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 486));
         c1.Controls.Add(At(tendChar, 192, 482, 70));
         tendChar.ValueChanged += (s, e) => { if (loading) return; save.TendChar = (float)tendChar.Value; UpdateStatus(); };
