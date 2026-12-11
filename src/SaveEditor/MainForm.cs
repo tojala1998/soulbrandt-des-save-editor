@@ -622,13 +622,16 @@ public class MainForm : DarkForm
         CaptureDesign();
     }
 
+    // Armor ids start with the piece type: 1 head, 2 chest, 3 hands, 4 legs (5 is hair, which has no slot here). A slot only takes its own type.
+    static bool FitsSlot(Slot s, uint id) => s.Cat != 0x10000000 || id / 100000 == (uint)(s.Index - 5);
+
     void AddSlotBox(Control parent, Slot s, int x, int y, int w)
     {
         var sb = At(new SearchBox(), x, y, w);
         slotBox[s.Index] = sb; parent.Controls.Add(sb);
         string key = Names.KeyFor(s.Cat);
         var list = new List<Entry> { new("(none)", null) };
-        list.AddRange(names.BaseItems(key).Select(kv => new Entry(kv.Value, (s.Cat, kv.Key))));
+        list.AddRange(names.BaseItems(key).Where(kv => FitsSlot(s, kv.Key)).Select(kv => new Entry(kv.Value, (s.Cat, kv.Key))));
         sb.SetEntries(list);
         sb.Picked += e => PickForSlot(s, e);
     }
@@ -686,6 +689,8 @@ public class MainForm : DarkForm
         SyncSlots();
         loading = false;
         RefreshAllSlotDisplays(); RefreshInventory(); RefreshSpells(); UpdateAll();
+        var wrong = ArmorSlots.Where(a => save.Equip[a.Index] is Item w && w.Cat == 0x10000000 && !FitsSlot(a, w.Id)).Select(a => $"{names.Name(save.Equip[a.Index])} in the {a.Label} slot").ToList();
+        if (wrong.Count > 0) BeginInvoke(() => Box(DarkMessageBoxIcon.Warning, "This save has armor in the wrong slot: " + string.Join(", ", wrong) + ". That can make the character look broken in the game. Pick the right piece for each slot and save.", "Armor in the wrong slot"));
     }
 
     // Stats can't go below the class's starting value unless the switch is on. Turning it off (or changing class) raises anything below.
@@ -754,6 +759,7 @@ public class MainForm : DarkForm
     void PickForSlot(Slot s, Entry e)
     {
         if (loading) return;
+        if (e.Tag != null && !FitsSlot(s, ((ValueTuple<uint, uint>)e.Tag).Item2)) { RefreshSlotDisplay(s.Index); return; }   // e.g. boots are not a head piece
         Item item = null;
         if (e.Tag == null) // (none)
         {
@@ -815,7 +821,7 @@ public class MainForm : DarkForm
     {
         int ci = addCat.SelectedIndex < 0 ? 3 : addCat.SelectedIndex;
         var c = DesSave.Cats[ci];
-        addSearch.SetEntries(names.BaseItems(c.Key).Select(kv => new Entry(kv.Value, (c.Code, kv.Key))));
+        addSearch.SetEntries(names.BaseItems(c.Key).Where(kv => c.Code != 0x10000000 || kv.Key / 100000 <= 4).Select(kv => new Entry(kv.Value, (c.Code, kv.Key))));
         addSearch.SetDisplay(""); addPick = null; btnAdd.Enabled = true;
         addCount.Enabled = c.Code == 0x40000000;
     }
