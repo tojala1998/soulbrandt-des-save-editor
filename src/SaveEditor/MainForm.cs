@@ -37,6 +37,7 @@ public class MainForm : DarkForm
     readonly DarkNumericUpDown tendChar = Num(-200, 200, 1);
     readonly DarkNumericUpDown[] tendArea = new DarkNumericUpDown[7];
     readonly Dictionary<int, SearchBox> slotBox = new();
+    readonly Dictionary<int, DarkNumericUpDown> toolCount = new();   // the stack size of the item in each quick-item slot
     readonly Dictionary<int, LevelStrip> slotLevel = new();
     readonly DarkListView invList = new();
     readonly DarkNumericUpDown invCount = Num(1, 99, 0);
@@ -268,9 +269,33 @@ public class MainForm : DarkForm
         yy = 40;
         foreach (var s in ArmorSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy)); AddSlotBox(c3, s, 14, yy + 20, 234); yy += 62; }
         yy += 12;
-        foreach (var s in ToolSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy)); AddSlotBox(c3, s, 14, yy + 20, 234); yy += 62; }
+        foreach (var s in ToolSlots)
+        {
+            c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy));
+            c3.Controls.Add(At(new DarkLabel { Text = "Count", AutoSize = true, ForeColor = Colors.DisabledText }, 180, yy));
+            AddSlotBox(c3, s, 14, yy + 20, 156);
+            var cnt = At(Num(1, 99, 0), 180, yy + 18, 68); toolCount[s.Index] = cnt; c3.Controls.Add(cnt);
+            int idx = s.Index;
+            cnt.ValueChanged += (a, b) =>
+            {
+                if (loading) return;
+                var it = save.Equip[idx]; if (it == null || it.Cat != 0x40000000) return;
+                it.Count = (uint)cnt.Value;
+                foreach (var o in toolCount.Keys.ToList()) RefreshSlotDisplay(o);   // another slot holding the same item shows the new count too
+                RefreshInventory(keepSel: true); UpdateStatus();
+            };
+            yy += 62;
+        }
 
-        c3.Resize += (s, e) => { foreach (Control c in c3.Controls) if (c is SearchBox) c.Width = c3.Width - Px(28); };
+        c3.Resize += (s, e) =>
+        {
+            foreach (Control c in c3.Controls)
+            {
+                if (c is SearchBox sb) c.Width = c3.Width - Px(28) - (slotBox.Any(kv => kv.Value == sb && toolCount.ContainsKey(kv.Key)) ? Px(80) : 0);
+            }
+            foreach (var c in toolCount.Values) c.Left = c3.Width - Px(14) - c.Width;
+            foreach (Control c in c3.Controls) if (c is DarkLabel l && l.Text == "Count") l.Left = c3.Width - Px(14) - Px(68);
+        };
 
         // ---- column 4: spells. A slot-based builder like the Mugen Monkey planner: each spell you pick uses its slots, and the
         //      number of empty dropdowns is the number of slots still free.
@@ -483,6 +508,13 @@ public class MainForm : DarkForm
     {
         var it = save.Equip[idx];
         slotBox[idx].SetDisplay(it == null ? "(none)" : names.Name(it));
+        if (toolCount.TryGetValue(idx, out var cnt))
+        {
+            bool was = loading; loading = true;
+            bool goods = it != null && it.Cat == 0x40000000;
+            cnt.Enabled = goods; cnt.Value = goods ? Math.Clamp(it.Count, 1, 99) : 1;
+            loading = was;
+        }
         if (slotLevel.TryGetValue(idx, out var strip)) strip.Bind(it != null && it.Id != NoWeaponId ? it : null, names);
     }
 
