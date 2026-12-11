@@ -124,7 +124,7 @@ namespace DarkUI.Controls
                     Trimming = StringTrimming.EllipsisCharacter
                 };
 
-                g.DrawString(SectionHeader, Font, b, textRect, format);
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.DrawString(SectionHeader, Font, b, textRect, format);
             }
 
             // Draw border

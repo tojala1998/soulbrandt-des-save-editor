@@ -23,10 +23,10 @@ Soul level = sum of the eight stats − 80. Levels bought = level − the class'
 
 | Offset | Field |
 |---|---|
-| `0x238` | 17 × u32: index of the inventory record equipped in each slot (`0xFFFFFFFF` = none) |
+| `0x238` | 18 × u32: index of the inventory record equipped in each slot (`0xFFFFFFFF` = none) |
 | `0x28C` | 18 × u32: item id of each equipped slot (slot 10 holds the hair id; leave it alone) |
 
-Slots: 0 left hand 1, 1 right hand 1, 2 right hand 2, 3 left hand 2, 4/5 arrows and bolts, 6 head, 7 chest, 8 hands, 9 legs, 11 and 12 rings (12 is inferred), 13 to 16 quick items (15 and 16 inferred).
+Slots: 0 left hand 1, 1 right hand 1, 2 right hand 2, 3 left hand 2, 4/5 arrows and bolts, 6 head, 7 chest, 8 hands, 9 legs, 11 and 12 rings (12 is inferred), 13 to 17 quick items (the game has five; a co-op sample had an item in slot 17, the ids array holds 18 entries, and the pointer array continues past slot 17 with other fields the editor leaves alone).
 
 An empty slot holds a real "No Equipment" item, not a blank: weapon 100300, head 101700, chest 201700, hands 301500, legs 401500. A blank armor slot makes the character invisible.
 

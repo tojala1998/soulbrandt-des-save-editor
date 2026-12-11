@@ -311,7 +311,7 @@ namespace DarkUI.Controls
                 };
 
                 var modRect = new Rectangle(size + 4, 0, rect.Width - size, rect.Height);
-                g.DrawString(Text, Font, b, modRect, stringFormat);
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.DrawString(Text, Font, b, modRect, stringFormat);
             }
         }
 

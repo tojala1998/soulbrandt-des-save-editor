@@ -59,7 +59,7 @@ public class DesSave
     };
 
     const int OffKind = 0, OffWorld = 4, OffBlock = 5, OffStats = 0x7C, OffSouls = 0xBC, OffSoulMem = 0xC8, OffBought = 0xCC,
-        OffName = 0xD4, NameChars = 16, OffBody = 0xF6, OffCls = 0xFB, OffEquipPtr = 0x238, EquipPtrCount = 17, OffEquipId = 0x28C,
+        OffName = 0xD4, NameChars = 16, OffBody = 0xF6, OffCls = 0xFB, OffEquipPtr = 0x238, EquipPtrCount = 18, OffEquipId = 0x28C,
         OffInvCount = 0x2D4, OffInv = 0x2DC, InvMax = 0x800, OffInvMirror = 0x10360, OffDur = 0x10364,
         OffTendChar = 0x1EBF0, OffTendAreas = 0x1EBF8, TendAreaCount = 7,
         OffSpellSlots = 0x102E0, OffMiracleSlots = 0x1030C, OffSpellCount = 0x143E8, OffSpells = 0x143EC, OffMemMagic = 0x102F0, OffMemMiracle = 0x1031C;

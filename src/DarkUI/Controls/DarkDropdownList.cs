@@ -485,7 +485,7 @@ namespace DarkUI.Controls
                         rect.Width -= _iconSize + 7;
                     }
 
-                    g.DrawString(SelectedItem.Text, Font, b, rect, stringFormat);
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.DrawString(SelectedItem.Text, Font, b, rect, stringFormat);
                 }
             }
         }

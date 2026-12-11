@@ -555,7 +555,7 @@ namespace DarkUI.Controls
                     if (ShowIcons)
                         modRect.X += _iconSize + 8;
 
-                    g.DrawString(Items[i].Text, modFont, b, modRect, stringFormat);
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.DrawString(Items[i].Text, modFont, b, modRect, stringFormat);
                 }
             }
         }

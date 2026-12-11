@@ -14,7 +14,7 @@ public class MainForm : DarkForm
     static readonly Slot[] HandSlots = { new(1, "Rt Hand 1", 0), new(0, "Lt Hand 1", 0), new(2, "Rt Hand 2", 0), new(3, "Lt Hand 2", 0) };
     static readonly Slot[] RingSlots = { new(11, "Ring 1", 0x20000000), new(12, "Ring 2", 0x20000000) };
     static readonly Slot[] ArmorSlots = { new(6, "Head", 0x10000000), new(7, "Chest", 0x10000000), new(8, "Hands", 0x10000000), new(9, "Legs", 0x10000000) };
-    static readonly Slot[] ToolSlots = { new(13, "Item 1", 0x40000000), new(14, "Item 2", 0x40000000), new(15, "Item 3", 0x40000000), new(16, "Item 4", 0x40000000) };
+    static readonly Slot[] ToolSlots = { new(13, "Item 1", 0x40000000), new(14, "Item 2", 0x40000000), new(15, "Item 3", 0x40000000), new(16, "Item 4", 0x40000000), new(17, "Item 5", 0x40000000) };
     const uint NoWeaponId = 100300; // the game's "No Equipment" weapon (empty hand)
     // Empty armor slots hold a real "No Equipment" armor record (not a blank slot); a blank slot makes the character invisible.
     static readonly Dictionary<int, uint> NoArmorId = new() { { 6, 101700 }, { 7, 201700 }, { 8, 301500 }, { 9, 401500 } };
@@ -79,7 +79,7 @@ public class MainForm : DarkForm
         var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
         float s = DeviceDpi / 96f;
         int needW = (int)(1430 * s);   // all five columns plus a scrollbar
-        ClientSize = new Size(Math.Min(needW, wa.Width - 20), (int)Math.Min(920 * s, wa.Height - 70));
+        ClientSize = new Size(Math.Min(needW, wa.Width - 20), (int)Math.Min(930 * s, wa.Height - 70));
         if (needW > wa.Width - 20) startMaximized = true;
         MinimumSize = new Size((int)(700 * s), (int)(420 * s));
         StartPosition = FormStartPosition.CenterScreen;
@@ -166,6 +166,14 @@ public class MainForm : DarkForm
     // Columns are laid out by LayoutCols: design width (at 96 dpi) plus a share of any extra window width.
     readonly List<(DarkSectionPanel P, int W, double Grow)> cols = new();
     int Px(int v) => (int)Math.Round(v * DeviceDpi / 96.0);
+    const int ColH = 780;   // every column is this tall (design pixels); nothing stretches below the content
+    readonly Dictionary<DarkSectionPanel, (DarkSectionPanel Below, int TopH, int BelowH)> stacked = new();
+    // A second box under an existing column's box: the first is TopH tall, the new one BelowH (both fit their content).
+    DarkSectionPanel StackBelow(DarkSectionPanel above, string header, int topH, int belowH)
+    {
+        var p = new DarkSectionPanel { SectionHeader = header, Size = new Size(above.Width, 200) };
+        body.Controls.Add(p); stacked[above] = (p, topH, belowH); return p;
+    }
     DarkSectionPanel Col(string header, int w, double grow)
     {
         var p = new DarkSectionPanel { SectionHeader = header, Location = new Point(12, 84), Size = new Size(w, 770) };
@@ -179,13 +187,23 @@ public class MainForm : DarkForm
         int top = Px(84), gap = Px(12);
         int dw = cols.Sum(c => Px(c.W)) + gap * (cols.Count + 1);
         int cw = body.ClientSize.Width, extra = Math.Max(0, cw - dw);
-        int h = Math.Max(Px(780), body.ClientSize.Height - top - gap);
+        int h = Px(ColH);
         // Lay out at scroll position 0, then put the scroll position back (setting bounds while scrolled drifts the offset).
         var scroll = body.AutoScrollPosition;
         body.AutoScrollPosition = Point.Empty;
-        body.AutoScrollMinSize = new Size(dw, top + Px(780) + gap);
+        body.AutoScrollMinSize = new Size(dw, top + Px(ColH) + gap);
         int x = gap;
-        foreach (var c in cols) { int w = Px(c.W) + (int)(extra * c.Grow); c.P.SetBounds(x, top, w, h); x += w + gap; }
+        foreach (var c in cols)
+        {
+            int w = Px(c.W) + (int)(extra * c.Grow);
+            if (stacked.TryGetValue(c.P, out var st))
+            {
+                int th = Px(st.TopH);
+                c.P.SetBounds(x, top, w, th); st.Below.SetBounds(x, top + th + gap, w, Px(st.BelowH));
+            }
+            else c.P.SetBounds(x, top, w, h);
+            x += w + gap;
+        }
         btnOpen.Left = Math.Max(Math.Max(cw, dw) - btnOpen.Width - gap, Px(300));
         if (scroll != Point.Empty) body.AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
     }
@@ -209,17 +227,17 @@ public class MainForm : DarkForm
         btnOpen.Click += (s, e) => { WantsSelector = true; Close(); };   // closing asks about unsaved changes; the selector then opens again
 
         // ---- column 1: stats
-        var c1 = Col("CHARACTER", 260, 0);
+        var c1 = Col("CHARACTER", 252, 0);
         c1.Controls.Add(At(new DarkLabel { Text = "Soul Level", AutoSize = true, Font = new Font("Segoe UI", 11f) }, 14, 42));
-        c1.Controls.Add(At(lblLevel, 196, 36));
-        c1.Controls.Add(At(new DarkLabel { Text = "Min", AutoSize = true, ForeColor = Colors.DisabledText }, 118, 76));
-        c1.Controls.Add(At(new DarkLabel { Text = "Current", AutoSize = true, ForeColor = Colors.DisabledText }, 170, 76));
+        c1.Controls.Add(At(lblLevel, 190, 36));
+        c1.Controls.Add(At(new DarkLabel { Text = "Min", AutoSize = true, ForeColor = Colors.DisabledText }, 132, 76));
+        c1.Controls.Add(At(new DarkLabel { Text = "Current", AutoSize = true, ForeColor = Colors.DisabledText }, 174, 76));
         for (int i = 0; i < 8; i++)
         {
             int y = 100 + i * 36;
             c1.Controls.Add(At(new DarkLabel { Text = DesSave.StatNames[i], AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, y + 3));
-            statBase[i] = At(new DarkLabel { AutoSize = true, ForeColor = Colors.DisabledText }, 124, y + 4);
-            stat[i] = At(Num(1, 99, 0), 156, y, 90);
+            statBase[i] = At(new DarkLabel { AutoSize = true, ForeColor = Colors.DisabledText }, 138, y + 4);
+            stat[i] = At(Num(1, 99, 0), 164, y, 74);
             int k = i;
             stat[i].ValueChanged += (s, e) =>
             {
@@ -231,25 +249,25 @@ public class MainForm : DarkForm
             c1.Controls.Add(statBase[i]); c1.Controls.Add(stat[i]);
         }
         c1.Controls.Add(At(new DarkLabel { Text = "Souls held", AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, 410));
-        c1.Controls.Add(At(souls, 146, 406, 100));
+        c1.Controls.Add(At(souls, 148, 406, 90));
         souls.ValueChanged += (s, e) => { if (loading) return; save.Souls = (uint)souls.Value; UpdateStatus(); };
         c1.Controls.Add(At(new DarkLabel { Text = "CHAR. TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 452));
-        c1.Controls.Add(At(tendChar, 158, 448, 88));
+        c1.Controls.Add(At(tendChar, 168, 448, 70));
         tendChar.ValueChanged += (s, e) => { if (loading) return; save.TendChar = (float)tendChar.Value; UpdateStatus(); };
         c1.Controls.Add(At(new DarkLabel { Text = "WORLD TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 494));
         for (int i = 0; i < 6; i++)
         {
             // shown in world order (Nexus, 1-x ... 5-x); the file stores them in a different order, so i is the file slot and the row is its place in this list
             int k = i, y = 520 + Array.IndexOf(new[] { 0, 1, 5, 3, 2, 4 }, i) * 32;
-            tendArea[i] = At(Num(-200, 200, 1), 188, y, 58);
+            tendArea[i] = At(Num(-200, 200, 1), 174, y, 64);
             c1.Controls.Add(At(new DarkLabel { Text = DesSave.TendNames[i], AutoSize = true }, 14, y + 4));
             c1.Controls.Add(tendArea[i]);
             tendArea[i].ValueChanged += (s, e) => { if (loading) return; save.TendAreas[k] = (float)tendArea[k].Value; UpdateStatus(); };
         }
-        c1.Controls.Add(At(new DarkLabel { Text = "Positive = white, negative = black.", AutoSize = false, Size = new Size(232, 40), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 716));
+        c1.Controls.Add(At(new DarkLabel { Text = "Positive = white, negative = black.", AutoSize = false, Size = new Size(224, 40), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 716));
 
-        // ---- column 2: hands + rings
-        var c2 = Col("WEAPONS AND RINGS", 226, 0);
+        // ---- column 2: a WEAPONS box with the four hands, and a RINGS box under it
+        var c2 = Col("WEAPONS", 226, 0);
         int yy = 40;
         foreach (var s in HandSlots)
         {
@@ -259,27 +277,35 @@ public class MainForm : DarkForm
             slotLevel[s.Index] = strip; c2.Controls.Add(strip);
             int idx = s.Index;
             strip.Changed += () => { RefreshSlotDisplay(idx); RefreshInventory(); UpdateStatus(); };
-            yy += 144;
+            yy += 146;
         }
+        var c2b = StackBelow(c2, "RINGS", 40 + HandSlots.Length * 146 - 4, 40 + RingSlots.Length * 56 - 4);
+        yy = 40;
         foreach (var s in RingSlots)
         {
-            c2.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy));
-            AddSlotBox(c2, s, 14, yy + 20, 198);
-            yy += 62;
+            c2b.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy));
+            AddSlotBox(c2b, s, 14, yy + 20, 198);
+            yy += 56;
         }
-        c2.Resize += (s, e) => { foreach (Control c in c2.Controls) if (c is SearchBox || c is LevelStrip) c.Width = c2.Width - Px(28); };
+        foreach (var box in new[] { c2, c2b })
+        {
+            var p = box;
+            p.Resize += (s, e) => { foreach (Control c in p.Controls) if (c is SearchBox || c is LevelStrip) c.Width = p.Width - Px(28); };
+        }
 
-        // ---- column 3: armor + quick items
-        var c3 = Col("ARMOR AND ITEMS", 262, 0);
+        // ---- column 3: an ARMOR box, and an ITEMS box (the five quick-item slots, each with a count) under it
+        var c3 = Col("ARMOR", 262, 0);
         yy = 40;
-        foreach (var s in ArmorSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy)); AddSlotBox(c3, s, 14, yy + 20, 234); yy += 62; }
-        yy += 12;
+        foreach (var s in ArmorSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy)); AddSlotBox(c3, s, 14, yy + 20, 234); yy += 70; }
+        c3.Resize += (s, e) => { foreach (Control c in c3.Controls) if (c is SearchBox) c.Width = c3.Width - Px(28); };
+        var c3b = StackBelow(c3, "ITEMS", 40 + ArmorSlots.Length * 70 - 6, 40 + ToolSlots.Length * 68 - 6);
+        yy = 40;
         foreach (var s in ToolSlots)
         {
-            c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy));
-            c3.Controls.Add(At(new DarkLabel { Text = "Count", AutoSize = true, ForeColor = Colors.DisabledText }, 180, yy));
-            AddSlotBox(c3, s, 14, yy + 20, 156);
-            var cnt = At(Num(1, 99, 0), 180, yy + 18, 68); toolCount[s.Index] = cnt; c3.Controls.Add(cnt);
+            c3b.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy));
+            c3b.Controls.Add(At(new DarkLabel { Text = "Count", AutoSize = true, ForeColor = Colors.DisabledText }, 180, yy));
+            AddSlotBox(c3b, s, 14, yy + 20, 156);
+            var cnt = At(Num(1, 99, 0), 180, yy + 18, 68); toolCount[s.Index] = cnt; c3b.Controls.Add(cnt);
             int idx = s.Index;
             cnt.ValueChanged += (a, b) =>
             {
@@ -289,17 +315,13 @@ public class MainForm : DarkForm
                 foreach (var o in toolCount.Keys.ToList()) RefreshSlotDisplay(o);   // another slot holding the same item shows the new count too
                 RefreshInventory(keepSel: true); UpdateStatus();
             };
-            yy += 62;
+            yy += 68;
         }
-
-        c3.Resize += (s, e) =>
+        c3b.Resize += (s, e) =>
         {
-            foreach (Control c in c3.Controls)
-            {
-                if (c is SearchBox sb) c.Width = c3.Width - Px(28) - (slotBox.Any(kv => kv.Value == sb && toolCount.ContainsKey(kv.Key)) ? Px(80) : 0);
-            }
-            foreach (var c in toolCount.Values) c.Left = c3.Width - Px(14) - c.Width;
-            foreach (Control c in c3.Controls) if (c is DarkLabel l && l.Text == "Count") l.Left = c3.Width - Px(14) - Px(68);
+            foreach (Control c in c3b.Controls) if (c is SearchBox sb) c.Width = c3b.Width - Px(28) - Px(80);
+            foreach (var c in toolCount.Values) c.Left = c3b.Width - Px(14) - c.Width;
+            foreach (Control c in c3b.Controls) if (c is DarkLabel l && l.Text == "Count") l.Left = c3b.Width - Px(14) - Px(68);
         };
 
         // ---- column 4: spells. A slot-based builder like the Mugen Monkey planner: each spell you pick uses its slots, and the
@@ -422,18 +444,9 @@ public class MainForm : DarkForm
         return Box(DarkMessageBoxIcon.Warning, "You have unsaved changes. Discard them?", "Unsaved changes", DarkDialogButton.YesNo) == DialogResult.Yes;
     }
 
-    // Closing (or going back to the selector) with unsaved changes: save them, throw them away, or stay.
-    bool ConfirmClose()
-    {
-        if (save.Changes(names.Name).Count == 0) return true;
-        var r = Box(DarkMessageBoxIcon.Warning, "You have unsaved changes to " + save.Name + ".\n\nYes: save them first\nNo: discard them\nCancel: keep editing", "Unsaved changes", DarkDialogButton.YesNoCancel);
-        if (r == DialogResult.Yes) return DoSave();
-        return r == DialogResult.No;
-    }
-
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (save != null && e.CloseReason == CloseReason.UserClosing && !ConfirmClose()) { e.Cancel = true; WantsSelector = false; }
+        if (save != null && e.CloseReason == CloseReason.UserClosing && !ConfirmDiscard()) { e.Cancel = true; WantsSelector = false; }
         base.OnFormClosing(e);
     }
 

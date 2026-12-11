@@ -169,7 +169,7 @@ namespace DarkUI.Controls
                         Trimming = StringTrimming.EllipsisCharacter
                     };
 
-                    g.DrawString(text, Font, b, modRect, stringFormat);
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.DrawString(text, Font, b, modRect, stringFormat);
                 }
             }
         }
@@ -222,7 +222,7 @@ namespace DarkUI.Controls
                         Trimming = StringTrimming.EllipsisCharacter
                     };
 
-                    g.DrawString(text, Font, b, modRect, stringFormat);
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.DrawString(text, Font, b, modRect, stringFormat);
                 }
             }
         }
