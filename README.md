@@ -14,7 +14,7 @@ Not affiliated with, or endorsed by, Soulbrandt's author, Sony, FromSoftware or 
 - **Equipment:** every weapon, ring, armor and quick-item slot, by dropdown or typing. Empty slots use the game's real "No Equipment" items (leaving an armor slot blank makes the character invisible).
 - **Upgrade levels and paths:** per weapon, with unreachable levels greyed out (limits compiled from public wikis, see `data/weapon-max-levels.json`).
 - **Inventory:** add, remove and set the stack count of items. Stackable items stack onto an existing entry; gear is added as separate entries.
-- **Spells and miracles:** a slot-based builder in the style of the Mugen Monkey planner. It shows how many magic and miracle slots are free; each spell you pick takes its slots, and the number of empty dropdowns is the number of slots left. Picking a spell also learns it. A separate list shows what is learned.
+- **Spells and miracles:** a slot-based builder in the style of the Mugen Monkey planner. It shows how many magic and miracle slots are free; magic slots follow Intelligence and miracle slots follow Faith as you change them (an unusual total or a ring bonus is kept), each spell you pick takes its slots, and the number of empty dropdowns is the number of slots left. Picking a spell also learns it. A separate list shows what is learned.
 - **Resizable:** the window scales with your display, and the columns and lists grow when you make it bigger.
 
 ## Requirements

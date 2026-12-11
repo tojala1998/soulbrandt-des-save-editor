@@ -75,6 +75,12 @@ public class DesSave
         {1000,1},{1001,1},{1002,1},{1003,1},{1004,3},{1005,3},{1006,1},{1007,1},{1008,2},{1009,2},{1010,1},{1011,2},{1012,1},{1013,1},{1014,2},{1015,1},{1016,2},{1017,1},{1018,3},{1019,1},{1020,2},{1021,3},
         {2000,2},{2001,2},{2002,2},{2003,2},{2004,1},{2005,1},{2006,1},{2007,1},{2008,1},{2009,2},{2010,1},{2011,1}
     };
+    // Slots earned by a stat (wiki breakpoints; checked against real saves: Int 7 -> 0, Int 12 -> 1, Int 40 -> 6, Faith 8 -> 0, Faith 12 -> 1).
+    public static int SlotsFromStat(int stat, bool miracle)
+    {
+        int[] at = miracle ? new[] { 10, 16, 24, 36 } : new[] { 10, 14, 18, 24, 30, 40 };
+        return at.Count(x => stat >= x);
+    }
     public static int CostOf(uint id) => SpellCost.TryGetValue(id, out var c) ? c : 1;
     public int SlotsUsed(bool miracle) => (miracle ? MemMiracle : MemMagic).Sum(i => CostOf(i));
     public uint SlotsTotal(bool miracle) => miracle ? MiracleSlots : SpellSlots;

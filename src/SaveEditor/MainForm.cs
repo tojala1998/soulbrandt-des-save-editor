@@ -207,7 +207,13 @@ public class MainForm : DarkForm
             statBase[i] = At(new DarkLabel { AutoSize = true, ForeColor = Colors.DisabledText }, 178, y + 4);
             stat[i] = At(Num(1, 99, 0), 232, y, 70);
             int k = i;
-            stat[i].ValueChanged += (s, e) => { if (loading) return; save.Stats[k] = (int)stat[k].Value; UpdateAll(); };
+            stat[i].ValueChanged += (s, e) =>
+            {
+                if (loading) return;
+                int before = save.Stats[k]; save.Stats[k] = (int)stat[k].Value;
+                if (k == 1 || k == 6) FollowStat(k == 6, before, save.Stats[k]);
+                UpdateAll();
+            };
             c1.Controls.Add(statBase[i]); c1.Controls.Add(stat[i]);
         }
         c1.Controls.Add(At(new DarkLabel { Text = "Souls held", AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, 410));
@@ -590,6 +596,18 @@ public class MainForm : DarkForm
             if (filled) mem[row] = pick.Value; else mem.Add(pick.Value);
         }
         RefreshSpells(); UpdateStatus();
+    }
+
+    // Slots follow Intelligence (magic) and Faith (miracles). Applied as a change, so a bonus such as a ring or a hand edit is kept.
+    void FollowStat(bool miracle, int before, int after)
+    {
+        int delta = DesSave.SlotsFromStat(after, miracle) - DesSave.SlotsFromStat(before, miracle);
+        if (delta == 0) return;
+        var box = miracle ? miracleSlots : spellSlots;
+        int now = (int)Math.Clamp((int)box.Value + delta, 0, 10);
+        bool was = loading; loading = true; box.Value = now; loading = was;
+        if (miracle) save.MiracleSlots = (uint)now; else save.SpellSlots = (uint)now;
+        RefreshSpells();
     }
 
     void RefreshSpells()
