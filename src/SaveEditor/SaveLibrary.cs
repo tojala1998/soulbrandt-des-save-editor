@@ -120,6 +120,34 @@ public static class SaveLibrary
         return y == "1" + x || y == "2" + x || x == "1" + y || x == "2" + y;
     }
 
+    // One entry per character in one folder: a character's two generation files are merged into one.
+    public static List<CharacterSave> Group(List<(string File, DesSave Save, byte[] Bytes)> chars, bool coop)
+    {
+        var found = new List<CharacterSave>();
+            var used = new HashSet<string>();
+            foreach (var c in chars.OrderBy(c => StemNumber(c.File)))
+            {
+                if (used.Contains(c.File)) continue;
+                used.Add(c.File);
+                // The other generation: same folder, same name, class and body, and nearly the same bytes. Only ever one partner, so two
+                // characters that happen to look alike are never merged.
+                var same = chars.Where(o => !used.Contains(o.File) && o.Save.Name == c.Save.Name && o.Save.Cls == c.Save.Cls && o.Save.Body == c.Save.Body).ToList();
+                var named = same.Where(o => IsGenerationPair(c.File, o.File)).ToList();   // the file the game names as this one's other generation
+                var twin = named.Count == 1 ? named[0] : same.Count == 1 && Similarity(c.Bytes, same[0].Bytes) >= 0.8 ? same[0] : default;
+                var files = new List<(string File, DesSave Save, byte[] Bytes)> { c };
+                if (twin.File != null) { files.Add(twin); used.Add(twin.File); }
+                files = files.OrderBy(x => File.GetLastWriteTime(x.File)).ToList();
+                var newest = files[^1];
+                found.Add(new CharacterSave
+                {
+                    Files = files.Select(x => x.File).ToList(), IsCoop = coop, InLibrary = true,
+                    Name = newest.Save.Name, ClassName = newest.Save.ClassName, Cls = newest.Save.Cls, Body = newest.Save.Body, Level = newest.Save.Level,
+                    Slot = files.Min(x => StemNumber(x.File)), Saved = File.GetLastWriteTime(newest.File)
+                });
+            }
+        return found;
+    }
+
     public static List<CharacterSave> Discover(out List<string> searched)
     {
         var roots = DataRoots();
@@ -131,26 +159,7 @@ public static class SaveLibrary
             foreach (var f in Directory.GetFiles(dir, "*USER.DAT"))
                 try { var b = ReadShared(f); chars.Add((f, DesSave.Parse(b), b)); }
                 catch (Exception) { }   // a slot list, or a file the game has open
-            var used = new HashSet<string>();
-            foreach (var c in chars.OrderBy(c => StemNumber(c.File)))
-            {
-                if (used.Contains(c.File)) continue;
-                used.Add(c.File);
-                // The other generation: same folder, same name, class and body, and nearly the same bytes. Only ever one partner, so two
-                // characters that happen to look alike are never merged.
-                var same = chars.Where(o => !used.Contains(o.File) && o.Save.Name == c.Save.Name && o.Save.Cls == c.Save.Cls && o.Save.Body == c.Save.Body).ToList();
-                var twin = same.Count == 1 && (IsGenerationPair(c.File, same[0].File) || Similarity(c.Bytes, same[0].Bytes) >= 0.8) ? same[0] : default;
-                var files = new List<(string File, DesSave Save, byte[] Bytes)> { c };
-                if (twin.File != null) { files.Add(twin); used.Add(twin.File); }
-                files = files.OrderBy(x => File.GetLastWriteTime(x.File)).ToList();
-                var newest = files[^1];
-                result.Add(new CharacterSave
-                {
-                    Files = files.Select(x => x.File).ToList(), IsCoop = coop, InLibrary = true,
-                    Name = newest.Save.Name, ClassName = newest.Save.ClassName, Cls = newest.Save.Cls, Body = newest.Save.Body, Level = newest.Save.Level,
-                    Slot = files.Min(x => StemNumber(x.File)), Saved = File.GetLastWriteTime(newest.File)
-                });
-            }
+            result.AddRange(Group(chars, coop));
         }
         return result.OrderBy(c => c.IsCoop).ThenBy(c => c.Slot).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
