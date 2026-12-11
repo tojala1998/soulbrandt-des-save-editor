@@ -35,6 +35,22 @@ public class DesSave
         ("Soldier", 6), ("Knight", 4), ("Hunter", 6), ("Priest", 6), ("Magician", 6),
         ("Wanderer", 6), ("Barbarian", 9), ("Thief", 9), ("Temple Knight", 4), ("Royalty", 1)
     };
+    // Starting stats per class, in the order of StatNames (Vitality, Intelligence, Endurance, Strength, Dexterity, Magic, Faith, Luck).
+    // Each row sums to 80 + the class's starting level, and matches the real saves (a Barbarian and a Royalty character).
+    public static readonly int[][] ClassStats =
+    {
+        new[] { 14, 9, 12, 12, 11, 8, 10, 10 },   // Soldier
+        new[] { 10, 11, 11, 14, 10, 10, 11, 7 },  // Knight
+        new[] { 12, 10, 13, 11, 12, 8, 8, 12 },   // Hunter
+        new[] { 13, 11, 12, 13, 8, 8, 13, 8 },    // Priest
+        new[] { 9, 15, 10, 9, 11, 15, 6, 11 },    // Magician
+        new[] { 10, 10, 11, 11, 15, 9, 7, 13 },   // Wanderer
+        new[] { 15, 7, 13, 15, 9, 11, 8, 11 },    // Barbarian
+        new[] { 13, 10, 10, 9, 14, 10, 8, 15 },   // Thief
+        new[] { 11, 8, 13, 14, 12, 6, 13, 7 },    // Temple Knight
+        new[] { 8, 12, 8, 9, 12, 13, 12, 7 },     // Royalty
+    };
+    public int ClassMin(int stat) => Cls < ClassStats.Length ? ClassStats[Cls][stat] : 1;
     // category code in the file -> (key in names.json, label)
     public static readonly (uint Code, string Key, string Label)[] Cats =
     {

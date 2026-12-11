@@ -15,7 +15,8 @@ Not affiliated with, or endorsed by, Soulbrandt's author, Sony, FromSoftware or 
 - **Upgrade levels and paths:** per weapon, with unreachable levels greyed out (limits compiled from public wikis, see `data/weapon-max-levels.json`).
 - **Inventory:** add, remove and set the stack count of items. Stackable items stack onto an existing entry; gear is added as separate entries.
 - **Spells and miracles:** a slot-based builder in the style of the Mugen Monkey planner. It shows how many magic and miracle slots are free; magic slots come only from Intelligence and miracle slots only from Faith (they can't be edited separately, and lowering a stat drops the most recently memorized spells that no longer fit), each spell you pick takes its slots, and the number of empty dropdowns is the number of slots left. Picking a spell also learns it. A separate list shows what is learned.
-- **Resizable:** the window scales with your display, and the columns and lists grow when you make it bigger.
+- **Class minimums:** stats can't go below the starting class's value (Royalty Vitality 8, Knight Strength 14, and so on) unless you tick the switch at the top. It is off by default, and turning it off again raises any stat that is below its minimum.
+- **Resizable:** the window scales with your display, and the columns and lists grow when you make it bigger. A window too narrow for all five columns switches to a tab strip. A failed load keeps the window open, with a **Load another character** button.
 
 ## Requirements
 

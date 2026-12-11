@@ -20,3 +20,5 @@
 ## Game content
 
 *Demon's Souls* and its item and spell names belong to their owners. This repository contains no game data; `names.json` is generated locally, on first run, from the user's own copy of the game.
+
+The class starting stats and the spell slot breakpoints (Intelligence and Faith) in `src/SaveEditor/DesSave.cs` also come from the Fextralife wiki and were checked against real save files. Only the numbers are used.
