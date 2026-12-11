@@ -77,9 +77,9 @@ public class MainForm : DarkForm
         // The layout is designed at 96 dpi and scales with the display; the columns then grow with the window (LayoutCols).
         AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96f, 96f);   // (the mode resets the dimensions, so set them second)
         var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
-        float s = DeviceDpi / 96f;
-        int needW = (int)(1430 * s);   // all five columns plus a scrollbar
-        ClientSize = new Size(Math.Min(needW, wa.Width - 20), (int)Math.Min(930 * s, wa.Height - 70));
+        float s = 1f;
+        int needW = (int)(1410 * s);   // all five columns plus a scrollbar
+        ClientSize = new Size(Math.Min(needW, wa.Width - 20), (int)Math.Min(938 * s, wa.Height - 70));
         if (needW > wa.Width - 20) startMaximized = true;
         MinimumSize = new Size((int)(700 * s), (int)(420 * s));
         StartPosition = FormStartPosition.CenterScreen;
@@ -165,7 +165,7 @@ public class MainForm : DarkForm
     // ------------------------------------------------------------------ layout
     // Columns are laid out by LayoutCols: design width (at 96 dpi) plus a share of any extra window width.
     readonly List<(DarkSectionPanel P, int W, double Grow)> cols = new();
-    int Px(int v) => (int)Math.Round(v * DeviceDpi / 96.0);
+    int Px(int v) => v;   // layout is in one set of pixels: the boxes are exactly as big as the controls placed inside them (text still follows the display scaling)
     const int ColH = 780;   // every column is this tall (design pixels); nothing stretches below the content
     readonly Dictionary<DarkSectionPanel, (DarkSectionPanel Below, int TopH, int BelowH)> stacked = new();
     // A second box under an existing column's box: the first is TopH tall, the new one BelowH (both fit their content).
@@ -184,7 +184,7 @@ public class MainForm : DarkForm
     void LayoutCols()
     {
         if (cols.Count == 0 || !IsHandleCreated) return;
-        int top = Px(84), gap = Px(12);
+        int top = Px(90), gap = Px(12);
         int dw = cols.Sum(c => Px(c.W)) + gap * (cols.Count + 1);
         int cw = body.ClientSize.Width, extra = Math.Max(0, cw - dw);
         int h = Px(ColH);
@@ -199,7 +199,7 @@ public class MainForm : DarkForm
             if (stacked.TryGetValue(c.P, out var st))
             {
                 int th = Px(st.TopH);
-                c.P.SetBounds(x, top, w, th); st.Below.SetBounds(x, top + th + gap, w, Px(st.BelowH));
+                c.P.SetBounds(x, top, w, th); st.Below.SetBounds(x, top + th + gap, w, h - th - gap);
             }
             else c.P.SetBounds(x, top, w, h);
             x += w + gap;
@@ -227,17 +227,17 @@ public class MainForm : DarkForm
         btnOpen.Click += (s, e) => { WantsSelector = true; Close(); };   // closing asks about unsaved changes; the selector then opens again
 
         // ---- column 1: stats
-        var c1 = Col("CHARACTER", 252, 0);
+        var c1 = Col("CHARACTER", 264, 0);
         c1.Controls.Add(At(new DarkLabel { Text = "Soul Level", AutoSize = true, Font = new Font("Segoe UI", 11f) }, 14, 42));
-        c1.Controls.Add(At(lblLevel, 190, 36));
-        c1.Controls.Add(At(new DarkLabel { Text = "Min", AutoSize = true, ForeColor = Colors.DisabledText }, 132, 76));
-        c1.Controls.Add(At(new DarkLabel { Text = "Current", AutoSize = true, ForeColor = Colors.DisabledText }, 174, 76));
+        c1.Controls.Add(At(lblLevel, 202, 36));
+        c1.Controls.Add(At(new DarkLabel { Text = "Min", AutoSize = true, ForeColor = Colors.DisabledText }, 144, 76));
+        c1.Controls.Add(At(new DarkLabel { Text = "Current", AutoSize = true, ForeColor = Colors.DisabledText }, 186, 76));
         for (int i = 0; i < 8; i++)
         {
             int y = 100 + i * 36;
             c1.Controls.Add(At(new DarkLabel { Text = DesSave.StatNames[i], AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, y + 3));
-            statBase[i] = At(new DarkLabel { AutoSize = true, ForeColor = Colors.DisabledText }, 138, y + 4);
-            stat[i] = At(Num(1, 99, 0), 164, y, 74);
+            statBase[i] = At(new DarkLabel { AutoSize = true, ForeColor = Colors.DisabledText }, 150, y + 4);
+            stat[i] = At(Num(1, 99, 0), 176, y, 74);
             int k = i;
             stat[i].ValueChanged += (s, e) =>
             {
@@ -249,22 +249,22 @@ public class MainForm : DarkForm
             c1.Controls.Add(statBase[i]); c1.Controls.Add(stat[i]);
         }
         c1.Controls.Add(At(new DarkLabel { Text = "Souls held", AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, 410));
-        c1.Controls.Add(At(souls, 148, 406, 90));
+        c1.Controls.Add(At(souls, 160, 406, 90));
         souls.ValueChanged += (s, e) => { if (loading) return; save.Souls = (uint)souls.Value; UpdateStatus(); };
         c1.Controls.Add(At(new DarkLabel { Text = "CHAR. TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 452));
-        c1.Controls.Add(At(tendChar, 168, 448, 70));
+        c1.Controls.Add(At(tendChar, 180, 448, 70));
         tendChar.ValueChanged += (s, e) => { if (loading) return; save.TendChar = (float)tendChar.Value; UpdateStatus(); };
         c1.Controls.Add(At(new DarkLabel { Text = "WORLD TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 494));
         for (int i = 0; i < 6; i++)
         {
             // shown in world order (Nexus, 1-x ... 5-x); the file stores them in a different order, so i is the file slot and the row is its place in this list
             int k = i, y = 520 + Array.IndexOf(new[] { 0, 1, 5, 3, 2, 4 }, i) * 32;
-            tendArea[i] = At(Num(-200, 200, 1), 174, y, 64);
+            tendArea[i] = At(Num(-200, 200, 1), 186, y, 64);
             c1.Controls.Add(At(new DarkLabel { Text = DesSave.TendNames[i], AutoSize = true }, 14, y + 4));
             c1.Controls.Add(tendArea[i]);
             tendArea[i].ValueChanged += (s, e) => { if (loading) return; save.TendAreas[k] = (float)tendArea[k].Value; UpdateStatus(); };
         }
-        c1.Controls.Add(At(new DarkLabel { Text = "Positive = white, negative = black.", AutoSize = false, Size = new Size(224, 40), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 716));
+        c1.Controls.Add(At(new DarkLabel { Text = "Positive = white, negative = black.", AutoSize = false, Size = new Size(236, 40), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 716));
 
         // ---- column 2: a WEAPONS box with the four hands, and a RINGS box under it
         var c2 = Col("WEAPONS", 226, 0);
@@ -279,7 +279,7 @@ public class MainForm : DarkForm
             strip.Changed += () => { RefreshSlotDisplay(idx); RefreshInventory(); UpdateStatus(); };
             yy += 146;
         }
-        var c2b = StackBelow(c2, "RINGS", 40 + HandSlots.Length * 146 - 4, 40 + RingSlots.Length * 56 - 4);
+        var c2b = StackBelow(c2, "RINGS", 40 + HandSlots.Length * 146 - 4, 0);
         yy = 40;
         foreach (var s in RingSlots)
         {
@@ -296,9 +296,9 @@ public class MainForm : DarkForm
         // ---- column 3: an ARMOR box, and an ITEMS box (the five quick-item slots, each with a count) under it
         var c3 = Col("ARMOR", 262, 0);
         yy = 40;
-        foreach (var s in ArmorSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy)); AddSlotBox(c3, s, 14, yy + 20, 234); yy += 70; }
+        foreach (var s in ArmorSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy)); AddSlotBox(c3, s, 14, yy + 20, 234); yy += 80; }
         c3.Resize += (s, e) => { foreach (Control c in c3.Controls) if (c is SearchBox) c.Width = c3.Width - Px(28); };
-        var c3b = StackBelow(c3, "ITEMS", 40 + ArmorSlots.Length * 70 - 6, 40 + ToolSlots.Length * 68 - 6);
+        var c3b = StackBelow(c3, "ITEMS", 40 + 3 * 80 + 56, 0);
         yy = 40;
         foreach (var s in ToolSlots)
         {
@@ -315,7 +315,7 @@ public class MainForm : DarkForm
                 foreach (var o in toolCount.Keys.ToList()) RefreshSlotDisplay(o);   // another slot holding the same item shows the new count too
                 RefreshInventory(keepSel: true); UpdateStatus();
             };
-            yy += 68;
+            yy += 84;
         }
         c3b.Resize += (s, e) =>
         {
@@ -357,7 +357,7 @@ public class MainForm : DarkForm
 
         // ---- column 5: inventory (the list takes all the spare height; the add-an-item block sits at the bottom)
         var c5 = Col("INVENTORY", 330, 1);
-        invList.ItemHeight = 26; invList.Font = new Font("Segoe UI", 10.5f);
+        invList.ItemHeight = 26; invList.Font = new Font("Segoe UI", 10.5f); invList.HorizontalScroll = false;
         c5.Controls.Add(At(invList, 12, 36, 306, 408));
         invList.SelectedIndicesChanged += (s, e) => OnInvSelect();
         var lblStack = At(new DarkLabel { Text = "Stack", AutoSize = true }, 14, 458); c5.Controls.Add(lblStack);
@@ -379,9 +379,11 @@ public class MainForm : DarkForm
         c5.Controls.Add(At(btnAdd, 206, 660, 112, 28));
         btnAdd.Click += (s, e) => AddItem();
         var lblNote = At(new DarkLabel { Text = "Weapons are added at +0; use the level buttons after adding.", AutoSize = false, Size = new Size(302, 50), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 700); c5.Controls.Add(lblNote);
+        var lblLegend = At(new DarkLabel { Text = "Gold = equipped", AutoSize = true, ForeColor = Color.FromArgb(226, 190, 110), Font = new Font("Segoe UI", 8f) }, 200, 6); c5.Controls.Add(lblLegend);
         c5.Resize += (s, e) =>
         {
             int w = c5.Width, h = c5.Height;
+            lblLegend.Left = w - lblLegend.Width - Px(12);
             invList.Width = w - Px(24); invList.Height = Math.Max(Px(80), h - Px(36) - Px(326));
             lblStack.Top = h - Px(312); invCount.Top = h - Px(316); btnRemove.Top = h - Px(318); btnRemove.Left = w - Px(12) - btnRemove.Width;
             invLevel.Top = h - Px(286); invLevel.Width = w - Px(24);
@@ -548,7 +550,7 @@ public class MainForm : DarkForm
         {
             string cat = DesSave.Cats.Where(c => c.Code == it.Cat).Select(c => c.Label).DefaultIfEmpty("Other").First();
             bool eq = save.Equip.Contains(it);
-            invList.Items.Add(new DarkListItem($"{names.Name(it)}{(it.Cat == 0x40000000 ? "  x" + it.Count : "")}   [{cat}]{(eq ? "  equipped" : "")}"));
+            invList.Items.Add(new DarkListItem($"{names.Name(it)}{(it.Cat == 0x40000000 ? "  x" + it.Count : "")}   [{cat}]") { TextColor = eq ? Color.FromArgb(226, 190, 110) : Colors.LightText });
         }
         loading = false;
         if (sel != null && shownItems.Contains(sel)) { loading = true; invList.SelectItem(shownItems.IndexOf(sel)); loading = false; }
