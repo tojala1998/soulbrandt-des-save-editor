@@ -36,10 +36,9 @@ public class MainForm : DarkForm
     readonly DarkNumericUpDown[] stat = new DarkNumericUpDown[8];
     readonly DarkLabel[] statBase = new DarkLabel[8];
     readonly DarkNumericUpDown souls = Num(0, 999999999, 0);
-    readonly DarkNumericUpDown soulMem = Num(0, 4294967295, 0);
-    readonly LockBtn memLock = new();
+    readonly DarkNumericUpDown soulMem = Num(-9000000000m, 4294967295m, 0);   // read-only: what soul memory would be at the current level
     readonly ToolTip tips = new() { InitialDelay = 400, AutoPopDelay = 12000 };
-    uint baseMem; int baseLevel;   // soul memory follows the level from here: baseMem was right at baseLevel
+    long loadedMem;
     readonly DarkNumericUpDown tendChar = Num(-200, 200, 1);
     readonly DarkNumericUpDown[] tendArea = new DarkNumericUpDown[7];
     readonly Dictionary<int, SearchBox> slotBox = new();
@@ -449,12 +448,9 @@ public class MainForm : DarkForm
         c1.Controls.Add(At(souls, 172, 406, 90));
         souls.ValueChanged += (s, e) => { if (loading) return; save.Souls = (uint)souls.Value; UpdateStatus(); };
         c1.Controls.Add(At(new DarkLabel { Text = "Soul memory", AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, 446));
-        c1.Controls.Add(At(soulMem, 148, 442, 92)); c1.Controls.Add(At(memLock, 246, 441, 20, 26));
-        soulMem.Enabled = false;
-        memLock.LockedChanged += (s, e) => soulMem.Enabled = !memLock.Locked && save != null;
-        soulMem.ValueChanged += (s, e) => { if (loading || save == null) return; baseLevel = save.Level; baseMem = (uint)soulMem.Value; save.SoulMem = baseMem; UpdateStatus(); };
-        tips.SetToolTip(memLock, "Soul memory follows level changes (the souls those levels cost, never below 0). Click to unlock and type a value.");
-        tips.SetToolTip(soulMem, "Total souls this character has earned. The editor keeps it in step with the level; unlock to type your own value.");
+        c1.Controls.Add(At(soulMem, 148, 442, 118));
+        soulMem.Enabled = false; soulMem.ThousandsSeparator = true;
+        tips.SetToolTip(soulMem, "For reference only: the loaded soul memory plus (or minus) the souls the level changes cost. Can go below 0 here. The editor does not change soul memory in the save.");
         c1.Controls.Add(At(new DarkLabel { Text = "CHAR. TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 486));
         c1.Controls.Add(At(tendChar, 192, 482, 70));
         tendChar.ValueChanged += (s, e) => { if (loading) return; save.TendChar = (float)tendChar.Value; UpdateStatus(); };
@@ -684,7 +680,7 @@ public class MainForm : DarkForm
             stat[i].Value = Math.Clamp(m.Stats[i], (int)stat[i].Minimum, 99);
         }
         souls.Value = Math.Min(m.Souls, 999999999u);
-        baseLevel = m.Level; baseMem = m.SoulMem; memLock.Locked = true; soulMem.Enabled = false; soulMem.Value = m.SoulMem;
+        loadedMem = m.SoulMem; soulMem.Enabled = false;
         tendChar.Value = Math.Clamp((decimal)m.TendChar, -200, 200);
         for (int i = 0; i < 6; i++) tendArea[i].Value = Math.Clamp((decimal)m.TendAreas[i], -200, 200);
         SyncSlots();
@@ -711,11 +707,10 @@ public class MainForm : DarkForm
     readonly DarkLabel lblLevelDiff = new() { AutoSize = true, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
     void UpdateAll() { lblLevel.Text = save.Level.ToString(); UpdateLevelDiff(); UpdateSoulMem(); UpdateStatus(); }
 
-    // Soul memory moves with the level by what those levels cost (path-independent: it is worked out from the starting point each time).
+    // Shows what soul memory would be at this level (loaded value +/- the souls the level change costs). Display only: nothing is written.
     void UpdateSoulMem()
     {
-        long v = Math.Clamp((long)baseMem + DesSave.SoulsBetween(baseLevel, save.Level), 0, uint.MaxValue);
-        save.SoulMem = (uint)v;
+        long v = Math.Clamp(loadedMem + DesSave.SoulsBetween(loadedLevel, save.Level), (long)soulMem.Minimum, (long)soulMem.Maximum);
         bool was = loading; loading = true; soulMem.Value = v; loading = was;
     }
 
