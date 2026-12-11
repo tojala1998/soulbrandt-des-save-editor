@@ -48,6 +48,7 @@ public class MainForm : DarkForm
     readonly DarkButton btnAdd = new() { Text = "Add" };
     readonly DarkButton btnSave = new() { Text = "Save…", ButtonStyle = DarkButtonStyle.Normal };
     readonly DarkButton btnRevert = new() { Text = "Undo all changes" };
+    bool startMaximized;
     readonly DarkButton btnOpen = new() { Text = "Load another character…" };
     readonly DarkLabel lblStatus = new() { AutoSize = true };
     // A scrolling panel that doesn't jump to the focused control whenever the window is resized.
@@ -71,7 +72,9 @@ public class MainForm : DarkForm
         AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96f, 96f);   // (the mode resets the dimensions, so set them second)
         var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
         float s = DeviceDpi / 96f;
-        ClientSize = new Size((int)(Math.Min(1560 * s, wa.Width - 20) / s), (int)(Math.Min(900 * s, wa.Height - 70) / s));
+        int needW = (int)(1710 * s);   // all five columns plus a scrollbar
+        ClientSize = new Size(Math.Min(needW, wa.Width - 20), (int)Math.Min(920 * s, wa.Height - 70));
+        if (needW > wa.Width - 20) startMaximized = true;
         MinimumSize = new Size((int)(700 * s), (int)(420 * s));
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 9.5f);
@@ -140,6 +143,7 @@ public class MainForm : DarkForm
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        if (startMaximized) WindowState = FormWindowState.Maximized;
         if (names == null) return;
         LayoutCols();
         if (!(startupPath != null && TryOpen(startupPath)) && !PromptOpen())
@@ -161,44 +165,22 @@ public class MainForm : DarkForm
         var p = new DarkSectionPanel { SectionHeader = header, Location = new Point(12, 84), Size = new Size(w, 770) };
         body.Controls.Add(p); cols.Add((p, w, grow)); return p;
     }
-    // Wide window: every column side by side, growing with the window. Too narrow for that: a tab strip, one column at a time.
-    readonly List<DarkButton> tabs = new();
-    int curTab;
+    // Columns are laid out side by side at their design widths (plus a share of any extra width). If the window is smaller than that,
+    // the panel scrolls.
     void LayoutCols()
     {
         if (cols.Count == 0 || !IsHandleCreated) return;
-        int top = Px(84), gap = Px(8);
+        int top = Px(84), gap = Px(12);
         int dw = cols.Sum(c => Px(c.W)) + gap * (cols.Count + 1);
         int cw = body.ClientSize.Width, extra = Math.Max(0, cw - dw);
-        bool compact = cw < dw;
-        if (tabs.Count == 0)
-            for (int i = 0; i < cols.Count; i++)
-            {
-                int k = i; var b = new DarkButton { Text = new[] { "Character", "Weapons", "Armor", "Spells", "Inventory" }[i], Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
-                b.Click += (s, e) => { curTab = k; LayoutCols(); };
-                tabs.Add(b); body.Controls.Add(b);
-            }
+        int h = Math.Max(Px(700), body.ClientSize.Height - top - gap);
+        // Lay out at scroll position 0, then put the scroll position back (setting bounds while scrolled drifts the offset).
         var scroll = body.AutoScrollPosition;
-        body.AutoScrollPosition = Point.Empty;   // lay out at scroll position 0, then put it back (setting bounds while scrolled drifts the offset)
-        int ctop = compact ? top + Px(42) : top;
-        int h = Math.Max(Px(700), body.ClientSize.Height - ctop - gap);
-        body.AutoScrollMinSize = compact ? new Size(0, ctop + Px(700) + gap) : new Size(dw, top + Px(700) + gap);
+        body.AutoScrollPosition = Point.Empty;
+        body.AutoScrollMinSize = new Size(dw, top + Px(700) + gap);
         int x = gap;
-        for (int i = 0; i < cols.Count; i++)
-        {
-            var c = cols[i];
-            c.P.Visible = !compact || i == curTab;
-            if (compact) c.P.SetBounds(gap, ctop, Math.Max(Px(300), body.ClientSize.Width - 2 * gap), h);
-            else { int w = Px(c.W) + (int)(extra * c.Grow); c.P.SetBounds(x, top, w, h); x += w + gap; }
-        }
-        int tw = Math.Max(Px(60), (body.ClientSize.Width - gap * (tabs.Count + 1)) / tabs.Count);
-        for (int i = 0; i < tabs.Count; i++)
-        {
-            tabs[i].Visible = compact;
-            tabs[i].SetBounds(gap + i * (tw + gap), top, tw, Px(34));
-            tabs[i].ButtonStyle = i == curTab ? DarkButtonStyle.Normal : DarkButtonStyle.Flat;
-        }
-        btnOpen.Left = Math.Max((compact ? cw : Math.Max(cw, dw)) - btnOpen.Width - gap, Px(300));
+        foreach (var c in cols) { int w = Px(c.W) + (int)(extra * c.Grow); c.P.SetBounds(x, top, w, h); x += w + gap; }
+        btnOpen.Left = Math.Max(Math.Max(cw, dw) - btnOpen.Width - gap, Px(300));
         if (scroll != Point.Empty) body.AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
     }
     static T At<T>(T c, int x, int y, int w = 0, int h = 0) where T : Control { c.Location = new Point(x, y); if (w > 0) c.Width = w; if (h > 0) c.Height = h; return c; }
@@ -221,10 +203,10 @@ public class MainForm : DarkForm
         btnOpen.Click += (s, e) => { if (ConfirmDiscard()) PromptOpen(); };
 
         // ---- column 1: stats
-        var c1 = Col("CHARACTER", 290, 0);
+        var c1 = Col("CHARACTER", 316, 0);
         c1.Controls.Add(At(new DarkLabel { Text = "Soul Level", AutoSize = true, Font = new Font("Segoe UI", 11f) }, 14, 42));
         c1.Controls.Add(At(lblLevel, 270, 36));
-        c1.Controls.Add(At(new DarkLabel { Text = "Class min", AutoSize = true, ForeColor = Colors.DisabledText }, 150, 76));
+        c1.Controls.Add(At(new DarkLabel { Text = "Min", AutoSize = true, ForeColor = Colors.DisabledText }, 180, 76));
         c1.Controls.Add(At(new DarkLabel { Text = "Current", AutoSize = true, ForeColor = Colors.DisabledText }, 238, 76));
         for (int i = 0; i < 8; i++)
         {
@@ -260,7 +242,7 @@ public class MainForm : DarkForm
         c1.Controls.Add(At(new DarkLabel { Text = "Positive = white, negative = black. Slot-to-world names come from the reference editor's offsets.", AutoSize = false, Size = new Size(290, 40), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 716));
 
         // ---- column 2: hands + rings
-        var c2 = Col("WEAPONS AND RINGS", 356, 0.3);
+        var c2 = Col("WEAPONS AND RINGS", 400, 0.3);
         int yy = 40;
         foreach (var s in HandSlots)
         {
@@ -282,7 +264,7 @@ public class MainForm : DarkForm
         c2.Resize += (s, e) => { foreach (Control c in c2.Controls) if (c is SearchBox || c is LevelStrip) c.Width = c2.Width - Px(28); };
 
         // ---- column 3: armor + quick items
-        var c3 = Col("ARMOR AND ITEMS", 230, 0.1);
+        var c3 = Col("ARMOR AND ITEMS", 262, 0.1);
         yy = 40;
         foreach (var s in ArmorSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy)); AddSlotBox(c3, s, 14, yy + 20, 234); yy += 62; }
         yy += 12;
@@ -292,7 +274,7 @@ public class MainForm : DarkForm
 
         // ---- column 4: spells. A slot-based builder like the Mugen Monkey planner: each spell you pick uses its slots, and the
         //      number of empty dropdowns is the number of slots still free.
-        var c4 = Col("SPELLS AND MIRACLES", 272, 0.4);
+        var c4 = Col("SPELLS AND MIRACLES", 300, 0.4);
         var gold = Color.FromArgb(214, 178, 100);
         c4.Controls.Add(At(new DarkLabel { Text = "MAGIC", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 40));
         c4.Controls.Add(At(lblMagicFree, 14, 68));
@@ -321,7 +303,7 @@ public class MainForm : DarkForm
         spellList.SelectedIndicesChanged += (s, e) => btnSpellRemove.Enabled = SelectedSpell() != null;
 
         // ---- column 5: inventory (the list takes all the spare height; the add-an-item block sits at the bottom)
-        var c5 = Col("INVENTORY", 280, 0.3);
+        var c5 = Col("INVENTORY", 330, 0.3);
         invList.ItemHeight = 26; invList.Font = new Font("Segoe UI", 10.5f);
         c5.Controls.Add(At(invList, 12, 36, 306, 408));
         invList.SelectedIndicesChanged += (s, e) => OnInvSelect();
