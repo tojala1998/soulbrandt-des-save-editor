@@ -623,18 +623,34 @@ public class MainForm : DarkForm
     }
 
     // Armor ids start with the piece type: 1 head, 2 chest, 3 hands, 4 legs (5 is hair, which has no slot here). A slot only takes its own type.
-    static bool FitsSlot(Slot s, uint id) => s.Cat != 0x10000000 || id / 100000 == (uint)(s.Index - 5);
+    bool FitsSlot(Slot s, uint id) => s.Cat != 0x10000000 || (id / 100000 == (uint)(s.Index - 5) && FitsGender(id));
+
+    // Some armor is male-only or female-only (wikidot / demonssouls.com armor-sets pages). The piece number within a set is (id % 100000) / 100.
+    // Male only: Shaman's (0, not head), Dark Silver (9), Saint's (12, not head), Ancient King's (11), Venerable Sage's (14).
+    // Female only: Gold Mask (head 0), Silver Bracelets (hands 17), Rogue's (18, not head), Dull Gold (19), Binded (20), Old Ragged + Three-Cornered Hat (21).
+    // Anything not listed (Silver Coronet, Official's Cap, Roaming sets) is offered to both because no source says otherwise.
+    static readonly uint[] MaleOnlySets = { 9, 11, 14 }, FemaleOnlySets = { 19, 20, 21 };
+    static bool IsMaleOnly(uint id) { uint t = id / 100000, n = id % 100000 / 100; return MaleOnlySets.Contains(n) || (t != 1 && (n == 0 || n == 12)); }
+    static bool IsFemaleOnly(uint id) { uint t = id / 100000, n = id % 100000 / 100; return FemaleOnlySets.Contains(n) || (t == 1 && n == 0) || (t == 3 && n == 17) || (t != 1 && n == 18); }
+    bool FitsGender(uint id) => save == null || (save.Body == 0 ? !IsMaleOnly(id) : !IsFemaleOnly(id));
 
     void AddSlotBox(Control parent, Slot s, int x, int y, int w)
     {
         var sb = At(new SearchBox(), x, y, w);
         slotBox[s.Index] = sb; parent.Controls.Add(sb);
-        string key = Names.KeyFor(s.Cat);
-        var list = new List<Entry> { new("(none)", null) };
-        list.AddRange(names.BaseItems(key).Where(kv => FitsSlot(s, kv.Key)).Select(kv => new Entry(kv.Value, (s.Cat, kv.Key))));
-        sb.SetEntries(list);
+        FillSlotList(s);
         sb.Picked += e => PickForSlot(s, e);
     }
+
+    void FillSlotList(Slot s)
+    {
+        var list = new List<Entry> { new("(none)", null) };
+        list.AddRange(names.BaseItems(Names.KeyFor(s.Cat)).Where(kv => FitsSlot(s, kv.Key)).Select(kv => new Entry(kv.Value, (s.Cat, kv.Key))));
+        slotBox[s.Index].SetEntries(list);
+    }
+
+    // "No Equipment" can be equipped but is just an empty slot: it never shows in the inventory box.
+    static bool IsNoEquipment(Item it) => (it.Cat == 0 && it.Id == NoWeaponId) || (it.Cat == 0x10000000 && (it.Id == 101700 || it.Id == 201700 || it.Id == 301500 || it.Id == 401500));
 
     void SetEnabled(bool on) { foreach (Control c in body.Controls.Cast<Control>().Concat(bar.Controls.Cast<Control>())) if (c != btnOpen && c != lblFile && c != lblZoom) c.Enabled = on; }
 
@@ -688,8 +704,9 @@ public class MainForm : DarkForm
         for (int i = 0; i < 6; i++) tendArea[i].Value = Math.Clamp((decimal)m.TendAreas[i], -200, 200);
         SyncSlots();
         loading = false;
+        foreach (var a in ArmorSlots) FillSlotList(a);   // the choices depend on the character's gender
         RefreshAllSlotDisplays(); RefreshInventory(); RefreshSpells(); UpdateAll();
-        var wrong = ArmorSlots.Where(a => save.Equip[a.Index] is Item w && w.Cat == 0x10000000 && !FitsSlot(a, w.Id)).Select(a => $"{names.Name(save.Equip[a.Index])} in the {a.Label} slot").ToList();
+        var wrong = ArmorSlots.Where(a => save.Equip[a.Index] is Item w && w.Cat == 0x10000000 && !FitsSlot(a, w.Id)).Select(a => $"{names.Name(save.Equip[a.Index])} in the {a.Label} slot ({(FitsGender(save.Equip[a.Index].Id) ? "wrong piece type" : save.Body == 0 ? "male-only armor on a female character" : "female-only armor on a male character")})").ToList();
         if (wrong.Count > 0) BeginInvoke(() => Box(DarkMessageBoxIcon.Warning, "This save has armor in the wrong slot: " + string.Join(", ", wrong) + ". That can make the character look broken in the game. Pick the right piece for each slot and save.", "Armor in the wrong slot"));
     }
 
@@ -791,7 +808,7 @@ public class MainForm : DarkForm
     {
         var sel = keepSel ? SelectedItem() : null;
         loading = true;
-        invList.Items.Clear(); shownItems = save.Items.ToList();
+        invList.Items.Clear(); shownItems = save.Items.Where(i => !IsNoEquipment(i)).ToList();
         foreach (var it in shownItems)
         {
             string cat = DesSave.Cats.Where(c => c.Code == it.Cat).Select(c => c.Label).DefaultIfEmpty("Other").First();
@@ -821,7 +838,7 @@ public class MainForm : DarkForm
     {
         int ci = addCat.SelectedIndex < 0 ? 3 : addCat.SelectedIndex;
         var c = DesSave.Cats[ci];
-        addSearch.SetEntries(names.BaseItems(c.Key).Where(kv => c.Code != 0x10000000 || kv.Key / 100000 <= 4).Select(kv => new Entry(kv.Value, (c.Code, kv.Key))));
+        addSearch.SetEntries(names.BaseItems(c.Key).Where(kv => c.Code != 0x10000000 || (kv.Key / 100000 <= 4 && FitsGender(kv.Key))).Select(kv => new Entry(kv.Value, (c.Code, kv.Key))));
         addSearch.SetDisplay(""); addPick = null; btnAdd.Enabled = true;
         addCount.Enabled = c.Code == 0x40000000;
     }
