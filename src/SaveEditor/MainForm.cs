@@ -92,7 +92,7 @@ public class MainForm : DarkForm
 
     DialogResult Box(DarkMessageBoxIcon icon, string message, string caption, DarkDialogButton buttons = DarkDialogButton.Ok)
     {
-        using var d = new DarkMessageBox(message, caption, icon, buttons) { StartPosition = FormStartPosition.CenterParent };
+        using var d = new DarkMessageBox(message, caption, icon, buttons) { StartPosition = FormStartPosition.CenterParent, MaximumWidth = 480 };
         return d.ShowDialog(this);
     }
 

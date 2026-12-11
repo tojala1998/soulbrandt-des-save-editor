@@ -118,47 +118,30 @@ namespace DarkUI.Forms
 
         private void CalculateSize()
         {
-            var width = 260; var height = 124;
+            // Sizes come from the controls themselves (already scaled for the screen's DPI), and the height is measured
+            // from the wrapped text, so the footer buttons are never cut off.
+            int maxWidth = LogicalToDeviceUnits(_maximumWidth);
+            int minWidth = Math.Max(LogicalToDeviceUnits(260), TotalButtonSize + LogicalToDeviceUnits(15));
+            int pad = LogicalToDeviceUnits(10), right = LogicalToDeviceUnits(25);
 
-            // Reset form back to original size
-            Size = new Size(width, height);
+            lblText.AutoSize = false;
+            lblText.Left = picIcon.Visible ? picIcon.Right + pad : pad;
+            var flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.TextBoxControl;
 
-            lblText.Text = string.Empty;
-            lblText.AutoSize = true;
+            // One line if it fits, else wrap at the maximum width.
+            var oneLine = TextRenderer.MeasureText(_message ?? "", lblText.Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding);
+            int clientWidth = Math.Max(minWidth, Math.Min(maxWidth, lblText.Left + oneLine.Width + right));
+            int textWidth = clientWidth - lblText.Left - right;
+            var wrapped = TextRenderer.MeasureText(_message ?? "", lblText.Font, new Size(textWidth, int.MaxValue), flags);
+
             lblText.Text = _message;
+            lblText.Width = textWidth;
+            lblText.Height = wrapped.Height + LogicalToDeviceUnits(6);
 
-            // Set the minimum dialog size to whichever is bigger - the original size or the buttons.
-            var minWidth = Math.Max(width, TotalButtonSize + 15);
-
-            // Calculate the total size of the message
-            var totalWidth = lblText.Right + 25;
-
-            // Make sure we're not making the dialog bigger than the maximum size
-            if (totalWidth < _maximumWidth)
-            {
-                // Width is smaller than the maximum width.
-                // This means we can have a single-line message box.
-                // Move the label to accomodate this.
-                width = totalWidth;
-                lblText.Top = picIcon.Top + (picIcon.Height / 2) - (lblText.Height / 2);
-            }
-            else
-            {
-                // Width is larger than the maximum width.
-                // Change the label size and wrap it.
-                width = _maximumWidth;
-                var offsetHeight = Height - picIcon.Height;
-                lblText.AutoUpdateHeight = true;
-                lblText.Width = width - lblText.Left - 25;
-                height = offsetHeight + lblText.Height;
-            }
-
-            // Force the width to the minimum width
-            if (width < minWidth)
-                width = minWidth;
-
-            // Set the new size of the dialog
-            Size = new Size(width, height);
+            int bodyHeight = Math.Max(picIcon.Visible ? picIcon.Height : 0, lblText.Height);
+            lblText.Top = pad + (bodyHeight - lblText.Height) / 2;
+            if (picIcon.Visible) picIcon.Top = pad + (bodyHeight - picIcon.Height) / 2;
+            ClientSize = new Size(clientWidth, pad + bodyHeight + pad + pnlFooter.Height);
         }
 
         #endregion
