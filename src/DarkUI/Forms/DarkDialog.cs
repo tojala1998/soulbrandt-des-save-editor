@@ -129,6 +129,14 @@ namespace DarkUI.Forms
                     AcceptButton = btnRetry;
                     CancelButton = btnCancel;
                     break;
+                case DarkDialogButton.ExitCancel:
+                    btnOk.Text = "Exit without saving";   // gives DialogResult.OK
+                    btnOk.Width = 170;
+                    ShowButton(btnOk);
+                    ShowButton(btnCancel, true);
+                    AcceptButton = btnCancel;   // Enter keeps the work; Exit has to be clicked
+                    CancelButton = btnCancel;
+                    break;
                 case DarkDialogButton.YesNo:
                     ShowButton(btnYes);
                     ShowButton(btnNo, true);

@@ -130,7 +130,7 @@ namespace DarkUI.Forms
 
             // One line if it fits, else wrap at the maximum width.
             var oneLine = TextRenderer.MeasureText(_message ?? "", lblText.Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding);
-            int clientWidth = Math.Max(minWidth, Math.Min(maxWidth, lblText.Left + oneLine.Width + right));
+            int clientWidth = Math.Max(minWidth, Math.Min(maxWidth, lblText.Left + oneLine.Width + right + LogicalToDeviceUnits(24)));
             int textWidth = clientWidth - lblText.Left - right;
             var wrapped = TextRenderer.MeasureText(_message ?? "", lblText.Font, new Size(textWidth, int.MaxValue), flags);
 

@@ -78,7 +78,7 @@ public class MainForm : DarkForm
         AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96f, 96f);   // (the mode resets the dimensions, so set them second)
         var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
         float s = 1f;
-        int needW = (int)(1410 * s);   // all five columns plus a scrollbar
+        int needW = (int)(1422 * s);   // all five columns plus a scrollbar
         ClientSize = new Size(Math.Min(needW, wa.Width - 20), (int)Math.Min(938 * s, wa.Height - 70));
         if (needW > wa.Width - 20) startMaximized = true;
         MinimumSize = new Size((int)(700 * s), (int)(420 * s));
@@ -227,17 +227,17 @@ public class MainForm : DarkForm
         btnOpen.Click += (s, e) => { WantsSelector = true; Close(); };   // closing asks about unsaved changes; the selector then opens again
 
         // ---- column 1: stats
-        var c1 = Col("CHARACTER", 264, 0);
+        var c1 = Col("CHARACTER", 276, 0);
         c1.Controls.Add(At(new DarkLabel { Text = "Soul Level", AutoSize = true, Font = new Font("Segoe UI", 11f) }, 14, 42));
-        c1.Controls.Add(At(lblLevel, 202, 36));
-        c1.Controls.Add(At(new DarkLabel { Text = "Min", AutoSize = true, ForeColor = Colors.DisabledText }, 144, 76));
-        c1.Controls.Add(At(new DarkLabel { Text = "Current", AutoSize = true, ForeColor = Colors.DisabledText }, 186, 76));
+        c1.Controls.Add(At(lblLevel, 214, 36));
+        c1.Controls.Add(At(new DarkLabel { Text = "Min", AutoSize = true, ForeColor = Colors.DisabledText }, 156, 76));
+        c1.Controls.Add(At(new DarkLabel { Text = "Current", AutoSize = true, ForeColor = Colors.DisabledText }, 198, 76));
         for (int i = 0; i < 8; i++)
         {
             int y = 100 + i * 36;
             c1.Controls.Add(At(new DarkLabel { Text = DesSave.StatNames[i], AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, y + 3));
-            statBase[i] = At(new DarkLabel { AutoSize = true, ForeColor = Colors.DisabledText }, 150, y + 4);
-            stat[i] = At(Num(1, 99, 0), 176, y, 74);
+            statBase[i] = At(new DarkLabel { AutoSize = true, ForeColor = Colors.DisabledText }, 162, y + 4);
+            stat[i] = At(Num(1, 99, 0), 188, y, 74);
             int k = i;
             stat[i].ValueChanged += (s, e) =>
             {
@@ -249,22 +249,22 @@ public class MainForm : DarkForm
             c1.Controls.Add(statBase[i]); c1.Controls.Add(stat[i]);
         }
         c1.Controls.Add(At(new DarkLabel { Text = "Souls held", AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, 410));
-        c1.Controls.Add(At(souls, 160, 406, 90));
+        c1.Controls.Add(At(souls, 172, 406, 90));
         souls.ValueChanged += (s, e) => { if (loading) return; save.Souls = (uint)souls.Value; UpdateStatus(); };
         c1.Controls.Add(At(new DarkLabel { Text = "CHAR. TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 452));
-        c1.Controls.Add(At(tendChar, 180, 448, 70));
+        c1.Controls.Add(At(tendChar, 192, 448, 70));
         tendChar.ValueChanged += (s, e) => { if (loading) return; save.TendChar = (float)tendChar.Value; UpdateStatus(); };
         c1.Controls.Add(At(new DarkLabel { Text = "WORLD TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 494));
         for (int i = 0; i < 6; i++)
         {
             // shown in world order (Nexus, 1-x ... 5-x); the file stores them in a different order, so i is the file slot and the row is its place in this list
             int k = i, y = 520 + Array.IndexOf(new[] { 0, 1, 5, 3, 2, 4 }, i) * 32;
-            tendArea[i] = At(Num(-200, 200, 1), 186, y, 64);
+            tendArea[i] = At(Num(-200, 200, 1), 198, y, 64);
             c1.Controls.Add(At(new DarkLabel { Text = DesSave.TendNames[i], AutoSize = true }, 14, y + 4));
             c1.Controls.Add(tendArea[i]);
             tendArea[i].ValueChanged += (s, e) => { if (loading) return; save.TendAreas[k] = (float)tendArea[k].Value; UpdateStatus(); };
         }
-        c1.Controls.Add(At(new DarkLabel { Text = "Positive = white, negative = black.", AutoSize = false, Size = new Size(236, 40), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 716));
+        c1.Controls.Add(At(new DarkLabel { Text = "Positive = white, negative = black.", AutoSize = false, Size = new Size(248, 40), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 716));
 
         // ---- column 2: a WEAPONS box with the four hands, and a RINGS box under it
         var c2 = Col("WEAPONS", 226, 0);
@@ -443,7 +443,7 @@ public class MainForm : DarkForm
     bool ConfirmDiscard()
     {
         if (save == null || save.Changes(names.Name).Count == 0) return true;
-        return Box(DarkMessageBoxIcon.Warning, "You have unsaved changes. Discard them?", "Unsaved changes", DarkDialogButton.YesNo) == DialogResult.Yes;
+        return Box(DarkMessageBoxIcon.Warning, $"You have unsaved changes to {save.Name}. Exit without saving them?", "Unsaved changes", DarkDialogButton.ExitCancel) == DialogResult.OK;
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
