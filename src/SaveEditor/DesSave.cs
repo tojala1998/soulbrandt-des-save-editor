@@ -13,6 +13,7 @@ public class Item
     public uint Misc2 = 0x01000000;
     public uint[] Dur = new uint[2];
     public bool IsNew;
+    public bool FromPick;   // made only because a slot dropdown chose it; dropped again if the slot is changed before saving
 }
 
 public class Spell

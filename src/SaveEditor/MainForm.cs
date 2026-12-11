@@ -714,7 +714,10 @@ public class MainForm : DarkForm
             else if (NoArmorId.TryGetValue(s.Index, out var na)) item = FindOrAdd(0x10000000, na);
         }
         else { var (cat, id) = ((uint, uint))e.Tag; item = FindOrAdd(cat, id); }
+        var old = save.Equip[s.Index];
         save.Equip[s.Index] = item;
+        // Clicking through choices must not leave a trail: an item that only exists because an earlier pick made it goes away again.
+        if (old != null && old != item && old.FromPick && !save.Equip.Contains(old)) save.Items.Remove(old);
         RefreshSlotDisplay(s.Index); RefreshInventory(); UpdateStatus();
     }
 
@@ -723,7 +726,7 @@ public class MainForm : DarkForm
     {
         var it = save.Items.FirstOrDefault(x => x.Cat == cat && x.Id == id);
         if (it != null) return it;
-        it = DesSave.NewItem(cat, id, 1);
+        it = DesSave.NewItem(cat, id, 1); it.FromPick = true;
         save.Items.Add(it);
         return it;
     }
@@ -776,7 +779,8 @@ public class MainForm : DarkForm
         var (cat, id) = ((uint, uint))addPick.Tag;
         uint count = cat == 0x40000000 ? (uint)addCount.Value : 1;
         Item it;
-        if (cat == 0x40000000 && save.Items.FirstOrDefault(x => x.Cat == cat && x.Id == id) is Item ex) { ex.Count = Math.Min(99, ex.Count + count); it = ex; }
+        if (cat == 0x40000000 && save.Items.FirstOrDefault(x => x.Cat == cat && x.Id == id) is Item ex) { ex.Count = Math.Min(99, ex.Count + count); ex.FromPick = false; it = ex; }
+        else if (save.Items.FirstOrDefault(x => x.Cat == cat && x.Id == id && x.FromPick) is Item had) { had.FromPick = false; it = had; }   // already there from a slot pick: now it is kept on purpose
         else { it = DesSave.NewItem(cat, id, count); save.Items.Add(it); }
         addPick = null; addSearch.SetDisplay("");
         RefreshInventory();
