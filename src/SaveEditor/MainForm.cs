@@ -19,7 +19,9 @@ public class MainForm : DarkForm
     // Empty armor slots hold a real "No Equipment" armor record (not a blank slot); a blank slot makes the character invisible.
     static readonly Dictionary<int, uint> NoArmorId = new() { { 6, 101700 }, { 7, 201700 }, { 8, 301500 }, { 9, 401500 } };
 
-    readonly string startupPath;
+    readonly CharacterSave startChar;
+    CharacterSave current;               // the character being edited: one or two save files
+    public bool WantsSelector;           // set when "Load another character" closed this window, so the selector opens again
     Names names;
     DesSave save;
     string filePath;
@@ -66,9 +68,11 @@ public class MainForm : DarkForm
 
     static DarkNumericUpDown Num(decimal min, decimal max, int dec) => new() { Minimum = min, Maximum = max, DecimalPlaces = dec, Width = 80, TextAlign = HorizontalAlignment.Right };
 
-    public MainForm(string path)
+    public MainForm(string path) : this(path == null ? null : SaveLibrary.ForPath(path)) { }
+
+    public MainForm(CharacterSave start)
     {
-        startupPath = path;
+        startChar = start;
         Text = "Soulbrandt Save Editor  -  Demon's Souls";
         // The layout is designed at 96 dpi and scales with the display; the columns then grow with the window (LayoutCols).
         AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96f, 96f);   // (the mode resets the dimensions, so set them second)
@@ -136,7 +140,7 @@ public class MainForm : DarkForm
             var outPath = NamesPathToWrite();
             NamesBuilder.Write(tables, outPath);
             InitNames(outPath);
-            Box(DarkMessageBoxIcon.Information, $"Done. The item names ({tables.Values.Sum(v => v.Count):N0} entries, from {found.Language}) were saved to:\n{outPath}\n\nYou won't be asked again. Next, choose a character file to edit.", "Item names ready");
+            Box(DarkMessageBoxIcon.Information, $"Done. The item names ({tables.Values.Sum(v => v.Count):N0} entries, from {found.Language}) were saved to:\n{outPath}\n\nYou won't be asked again.", "Item names ready");
             return true;
         }
         catch (Exception ex) { Box(DarkMessageBoxIcon.Error, "Couldn't read the item names: " + ex.Message, "Item names"); return false; }
@@ -148,7 +152,7 @@ public class MainForm : DarkForm
         if (startMaximized) WindowState = FormWindowState.Maximized;
         if (names == null) return;
         LayoutCols();
-        if (!(startupPath != null && TryOpen(startupPath)) && !PromptOpen())
+        if (startChar == null || !TryOpen(startChar))
             lblFile.Text = "No character loaded. Click  \"Load another character\"  to choose one.";   // stay open instead of closing the whole program
     }
 
@@ -202,7 +206,7 @@ public class MainForm : DarkForm
         body.Controls.Add(At(lblFile, 16, 62));
         lblFile.ForeColor = Colors.DisabledText;
         body.Controls.Add(At(btnOpen, 1240, 12, 210, 32));
-        btnOpen.Click += (s, e) => { if (ConfirmDiscard()) PromptOpen(); };
+        btnOpen.Click += (s, e) => { WantsSelector = true; Close(); };   // closing asks about unsaved changes; the selector then opens again
 
         // ---- column 1: stats
         var c1 = Col("CHARACTER", 260, 0);
@@ -395,48 +399,12 @@ public class MainForm : DarkForm
     void SetEnabled(bool on) { foreach (Control c in body.Controls.Cast<Control>().Concat(bar.Controls.Cast<Control>())) if (c != btnOpen && c != lblFile) c.Enabled = on; }
 
     // ------------------------------------------------------------------ opening
-    bool PromptOpen()
-    {
-        while (true)
-        {
-            using var dlg = new OpenFileDialog
-            {
-                Title = "Open a character file (e.g. 202USER.DAT)", Filter = "Demon's Souls character (*USER.DAT)|*USER.DAT|All files|*.*",
-                InitialDirectory = DefaultFolder()
-            };
-            if (dlg.ShowDialog(this) != DialogResult.OK) return save != null;
-            if (TryOpen(dlg.FileName)) return true;
-        }
-    }
-
-    // Soulbrandt's save folder: the character folder (normal or seamless co-op) whose newest USER.DAT is most recent.
-    static string DefaultFolder()
-    {
-        var roots = new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Soulbrandt", "gamedata", "dev_hdd0", "home", "00000001") };
-        foreach (var d in NamesBuilder.SoulbrandtDataFolders())
-            if (Path.GetDirectoryName(d.TrimEnd('\\', '/')) is string parent) roots.Add(Path.Combine(parent, "gamedata", "dev_hdd0", "home", "00000001"));
-        string best = null, anySaveRoot = null; var bestTime = DateTime.MinValue;
-        foreach (var r in roots.Where(Directory.Exists))
-            foreach (var sd in new[] { "savedata", "savedata-coop" })
-            {
-                var s = Path.Combine(r, sd); if (!Directory.Exists(s)) continue;
-                anySaveRoot ??= s;
-                foreach (var dir in Directory.GetDirectories(s, "*DEMONSS005*"))
-                    foreach (var f in Directory.GetFiles(dir, "*USER.DAT"))
-                    {
-                        var wt = File.GetLastWriteTime(f);
-                        if (wt > bestTime && Path.GetFileName(f) != "04USER.DAT" && Path.GetFileName(f) != "204USER.DAT") { bestTime = wt; best = dir; }
-                    }
-            }
-        return best ?? anySaveRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-    }
-
-    bool TryOpen(string path)
+    bool TryOpen(CharacterSave c)
     {
         try
         {
-            var m = DesSave.Parse(File.ReadAllBytes(path));
-            filePath = path; Bind(m); return true;
+            var m = DesSave.Parse(File.ReadAllBytes(c.Newest));
+            current = c; filePath = c.Newest; Bind(m); return true;
         }
         catch (Exception ex)
         {
@@ -454,9 +422,18 @@ public class MainForm : DarkForm
         return Box(DarkMessageBoxIcon.Warning, "You have unsaved changes. Discard them?", "Unsaved changes", DarkDialogButton.YesNo) == DialogResult.Yes;
     }
 
+    // Closing (or going back to the selector) with unsaved changes: save them, throw them away, or stay.
+    bool ConfirmClose()
+    {
+        if (save.Changes(names.Name).Count == 0) return true;
+        var r = Box(DarkMessageBoxIcon.Warning, "You have unsaved changes to " + save.Name + ".\n\nYes: save them first\nNo: discard them\nCancel: keep editing", "Unsaved changes", DarkDialogButton.YesNoCancel);
+        if (r == DialogResult.Yes) return DoSave();
+        return r == DialogResult.No;
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (save != null && e.CloseReason == CloseReason.UserClosing && !ConfirmDiscard()) e.Cancel = true;
+        if (save != null && e.CloseReason == CloseReason.UserClosing && !ConfirmClose()) { e.Cancel = true; WantsSelector = false; }
         base.OnFormClosing(e);
     }
 
@@ -465,7 +442,7 @@ public class MainForm : DarkForm
     {
         loading = true; save = m; SetEnabled(true);
         txtName.Text = m.Name; clsBox.SetDisplay(m.ClassName); lblGender.Text = m.Body == 0 ? "female" : "male";
-        lblFile.Text = filePath + "   (stage " + m.World + ")";
+        lblFile.Text = (current.IsCoop ? "[Co-op]  " : "") + filePath + (current.Files.Count > 1 ? "  +  " + string.Join("  +  ", current.Files.Take(current.Files.Count - 1).Select(Path.GetFileName)) : "") + "   (stage " + m.World + ")";
         // A character that is already below its class minimum (edited earlier) opens with the switch on, so nothing is changed behind your back.
         chkBelow.Checked = Enumerable.Range(0, 8).Any(i => m.Stats[i] < m.ClassMin(i));
         for (int i = 0; i < 8; i++)
@@ -693,35 +670,52 @@ public class MainForm : DarkForm
     static string BackupDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Soulbrandt Save Editor", "Backups");
     static string[] BackupDirs => new[] { BackupDir, Path.Combine(AppContext.BaseDirectory, "Backups") };
 
-    // Copy the current file into Backups (dated, and checked), then replace it with outBytes and check that too. Returns the backup's path.
-    string SafeWrite(byte[] outBytes)
+    // Backups of coop characters carry a prefix, so a co-op file never shares a name with a normal one.
+    string BackupPrefix => current != null && current.IsCoop ? "coop_" : "";
+
+    bool GameOpen() => (current?.InLibrary == true || filePath.Contains("Soulbrandt", StringComparison.OrdinalIgnoreCase)) && Process.GetProcessesByName("Soulbrandt").Length > 0;
+
+    // Write outBytes to every file of this character (both generations). Every file is copied into Backups first (dated, and checked), and only
+    // then replaced, oldest first so the newest file stays the newest. Each result is read back and compared. Returns the backups' paths.
+    List<string> SafeWriteAll(byte[] outBytes)
     {
         Directory.CreateDirectory(BackupDir);
-        string backup; var at = DateTime.Now;
-        do { backup = Path.Combine(BackupDir, $"{Path.GetFileNameWithoutExtension(filePath)}_{at:yyyy-MM-dd_HH-mm-ss}{Path.GetExtension(filePath)}"); at = at.AddSeconds(1); }
-        while (File.Exists(backup));   // two backups in the same second get consecutive stamps
-        File.Copy(filePath, backup, overwrite: false);
-        if (!SHA256.HashData(File.ReadAllBytes(backup)).SequenceEqual(SHA256.HashData(File.ReadAllBytes(filePath)))) throw new IOException("The backup doesn't match the original, so nothing was changed.");
-        string tmp = filePath + ".editor-tmp";
-        File.WriteAllBytes(tmp, outBytes);
-        File.Move(tmp, filePath, overwrite: true);
-        if (!File.ReadAllBytes(filePath).SequenceEqual(outBytes)) throw new IOException("The saved file doesn't match what was written. Restore from: " + backup);
-        return backup;
+        var backups = new List<string>();
+        foreach (var f in current.Files)
+        {
+            string backup; var at = DateTime.Now;
+            do { backup = Path.Combine(BackupDir, $"{BackupPrefix}{Path.GetFileNameWithoutExtension(f)}_{at:yyyy-MM-dd_HH-mm-ss}{Path.GetExtension(f)}"); at = at.AddSeconds(1); }
+            while (File.Exists(backup));   // two backups in the same second get consecutive stamps
+            File.Copy(f, backup, overwrite: false);
+            if (!SHA256.HashData(File.ReadAllBytes(backup)).SequenceEqual(SHA256.HashData(File.ReadAllBytes(f)))) throw new IOException("The backup of " + Path.GetFileName(f) + " doesn't match the original, so nothing was changed.");
+            backups.Add(backup);
+        }
+        foreach (var f in current.Files)
+        {
+            string tmp = f + ".editor-tmp";
+            File.WriteAllBytes(tmp, outBytes);
+            File.Move(tmp, f, overwrite: true);
+            if (!File.ReadAllBytes(f).SequenceEqual(outBytes)) throw new IOException("The saved file " + Path.GetFileName(f) + " doesn't match what was written. Restore from: " + backups[current.Files.IndexOf(f)]);
+        }
+        return backups;
     }
 
-    // Backups of this character file, newest first: same file name, and the character inside has the same name.
+    // Backups of this character, newest first: made from either of its files, and the character inside has the same name.
     List<BackupVersion> LoadVersions()
     {
         var found = new List<BackupVersion>();
-        string stem = Path.GetFileNameWithoutExtension(filePath), ext = Path.GetExtension(filePath);
         string who = null;
         try { who = DesSave.Parse(File.ReadAllBytes(filePath)).Name; } catch (Exception) { }
-        foreach (var f in BackupDirs.Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, stem + "_*" + ext)))
+        foreach (var file in current.Files)
         {
-            var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileNameWithoutExtension(f), @"^" + System.Text.RegularExpressions.Regex.Escape(stem) + @"_(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)$");
-            if (!m.Success || !DateTime.TryParseExact(m.Groups[1].Value, "yyyy-MM-dd_HH-mm-ss", null, System.Globalization.DateTimeStyles.None, out var when)) continue;
-            try { var s = DesSave.Parse(File.ReadAllBytes(f)); if (who == null || s.Name == who) found.Add(new BackupVersion(f, when, s)); }
-            catch (Exception) { }   // not a character file: leave it out
+            string stem = BackupPrefix + Path.GetFileNameWithoutExtension(file), ext = Path.GetExtension(file);
+            foreach (var f in BackupDirs.Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, stem + "_*" + ext)))
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileNameWithoutExtension(f), @"^" + System.Text.RegularExpressions.Regex.Escape(stem) + @"_(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)$");
+                if (!m.Success || !DateTime.TryParseExact(m.Groups[1].Value, "yyyy-MM-dd_HH-mm-ss", null, System.Globalization.DateTimeStyles.None, out var when)) continue;
+                try { var s = DesSave.Parse(File.ReadAllBytes(f)); if (who == null || s.Name == who) found.Add(new BackupVersion(f, when, s)); }
+                catch (Exception) { }   // not a character file: leave it out
+            }
         }
         return found.OrderByDescending(v => v.When).ToList();
     }
@@ -738,47 +732,49 @@ public class MainForm : DarkForm
         using var dlg = new HistoryDialog(save.Name, versions, Diff);
         if (dlg.ShowDialog(this) != DialogResult.OK || dlg.Chosen == null) return;
         var pick = dlg.Chosen;
-        if (filePath.Contains("Soulbrandt", StringComparison.OrdinalIgnoreCase) && Process.GetProcessesByName("Soulbrandt").Length > 0)
-        { Box(DarkMessageBoxIcon.Error, "Soulbrandt is running. Close the game first, or it can overwrite the file.", "Game is open"); return; }
+        if (GameOpen()) { Box(DarkMessageBoxIcon.Error, "Soulbrandt is running. Close the game first, or it can overwrite the file.", "Game is open"); return; }
         string unsaved = save.Changes(names.Name).Count > 0 ? "\n\nYour unsaved changes in the editor will be lost." : "";
-        if (Box(DarkMessageBoxIcon.Warning, $"Revert {save.Name} to the version from {pick.When:yyyy-MM-dd HH:mm:ss}?\n\nThe file as it is now is backed up first, so you can undo this from Version history.{unsaved}", "Revert to older version", DarkDialogButton.YesNo) != DialogResult.Yes) return;
+        string both = current.Files.Count > 1 ? " Both save files of this character are set to that version." : "";
+        if (Box(DarkMessageBoxIcon.Warning, $"Revert {save.Name} to the version from {pick.When:yyyy-MM-dd HH:mm:ss}?{both}\n\nThe files as they are now are backed up first, so you can undo this from Version history.{unsaved}", "Revert to older version", DarkDialogButton.YesNo) != DialogResult.Yes) return;
         try
         {
             var bytes = File.ReadAllBytes(pick.File);
             DesSave.Parse(bytes);   // must still read as a character file
-            string backup = SafeWrite(bytes);
+            var backups = SafeWriteAll(bytes);
             Bind(DesSave.Parse(bytes));
-            lblStatus.Text = $"Reverted to {pick.When:yyyy-MM-dd HH:mm:ss}. Previous file backed up as " + Path.GetFileName(backup);
+            lblStatus.Text = $"Reverted to {pick.When:yyyy-MM-dd HH:mm:ss}. Previous file backed up as " + Path.GetFileName(backups[^1]);
             lblStatus.ForeColor = Color.FromArgb(143, 184, 122);
         }
         catch (Exception ex) { Box(DarkMessageBoxIcon.Error, "Revert failed: " + ex.Message, "Version history"); }
     }
 
-    void DoSave()
+    // Returns true when the changes were written.
+    bool DoSave()
     {
         var changes = save.Changes(names.Name);
-        if (changes.Count == 0) { Box(DarkMessageBoxIcon.Information, "Nothing has changed.", "Save"); return; }
-        if (filePath.Contains("Soulbrandt", StringComparison.OrdinalIgnoreCase) && Process.GetProcessesByName("Soulbrandt").Length > 0)
+        if (changes.Count == 0) { Box(DarkMessageBoxIcon.Information, "Nothing has changed.", "Save"); return false; }
+        if (GameOpen())
         {
-            Box(DarkMessageBoxIcon.Error, "Soulbrandt is running. Close the game first, or it can overwrite your edit.", "Game is open"); return;
+            Box(DarkMessageBoxIcon.Error, "Soulbrandt is running. Close the game first, or it can overwrite your edit.", "Game is open"); return false;
         }
         byte[] outBytes;
         try { outBytes = save.Serialize(); DesSave.Parse(outBytes); }
-        catch (Exception ex) { Box(DarkMessageBoxIcon.Error, "Can't build the file: " + ex.Message, "Save"); return; }
+        catch (Exception ex) { Box(DarkMessageBoxIcon.Error, "Can't build the file: " + ex.Message, "Save"); return false; }
 
-        string backupDir = BackupDir;
         string shown = string.Join("\n", changes.Take(8)) + (changes.Count > 8 ? $"\n...and {changes.Count - 8} more" : "");
-        var ask = Box(DarkMessageBoxIcon.Warning, 
-            $"Overwrite this file?\n{filePath}\n\n{shown}\n\nA dated copy of the current file goes into:\n{backupDir}", "Confirm save", DarkDialogButton.YesNo);
-        if (ask != DialogResult.Yes) return;
+        string where = current.Files.Count > 1 ? "Write this to both save files of this character?\n" + string.Join("\n", current.Files.AsEnumerable().Reverse()) : "Overwrite this file?\n" + filePath;
+        var ask = Box(DarkMessageBoxIcon.Warning,
+            $"{where}\n\n{shown}\n\nA dated copy of each current file goes into:\n{BackupDir}", "Confirm save", DarkDialogButton.YesNo);
+        if (ask != DialogResult.Yes) return false;
 
         try
         {
-            string backup = SafeWrite(outBytes);
+            var backups = SafeWriteAll(outBytes);
             Bind(DesSave.Parse(outBytes));
-            lblStatus.Text = "Saved. Backup: " + Path.GetFileName(backup);
+            lblStatus.Text = (current.Files.Count > 1 ? $"Saved to {current.Files.Count} files. " : "Saved. ") + "Backup: " + Path.GetFileName(backups[^1]);
             lblStatus.ForeColor = Color.FromArgb(143, 184, 122);
+            return true;
         }
-        catch (Exception ex) { Box(DarkMessageBoxIcon.Error, "Save failed: " + ex.Message, "Save"); }
+        catch (Exception ex) { Box(DarkMessageBoxIcon.Error, "Save failed: " + ex.Message, "Save"); return false; }
     }
 }

@@ -8,8 +8,8 @@ Not affiliated with, or endorsed by, Soulbrandt's author, Sony, FromSoftware or 
 
 ## What it does
 
-- **Load a character at launch.** The file picker opens in Soulbrandt's save folder (the one with the most recently changed character). Pick a `USER.DAT` / `2USER.DAT` etc.; the slot-list file (`04USER.DAT`) is refused.
-- **Safe saving.** *Save...* lists every change and asks you to confirm. It then copies the current file into a `Backups` folder under `%LOCALAPPDATA%\Soulbrandt Save Editor` (`name_YYYY-MM-DD_HH-mm-ss.DAT`), checks the copy, overwrites the file, and re-reads it to verify. It refuses to save while Soulbrandt is running.
+- **Pick a character at launch.** A selector window lists every character in Soulbrandt's save folders, normal characters first and then seamless co-op ones tagged **[Co-op]**, each in save-slot order, with a crest (the save holds no portrait: the game draws faces itself), the name, the soul level and when it was last saved. Double-click one to edit it. The editor finds the folders from Soulbrandt's own records (the standard `%LOCALAPPDATA%\Soulbrandt\gamedata`, a portable install next to `Soulbrandt.exe`, and the folder named at the top of Soulbrandt's log), so there is no file picker to deal with; *Browse for a file...* is still there as a fallback. *Load another character...* in the editor closes it (asking whether to save, discard or keep editing) and brings the selector back.
+- **Safe saving.** *Save...* lists every change and asks you to confirm. The game keeps two files for each character (for example `USER.DAT` and `2USER.DAT`), and the editor treats them as one character: it copies both current files into a `Backups` folder under `%LOCALAPPDATA%\Soulbrandt Save Editor` (`name_YYYY-MM-DD_HH-mm-ss.DAT`, with `coop_` in front for co-op characters), checks the copies, writes your edit to both files, and re-reads them to verify. It refuses to save while Soulbrandt is running.
 - **Character:** name, starting class, the eight stats (soul level and the "levels bought" value are kept consistent), souls held, character tendency and the six world tendencies (named by area).
 - **Equipment:** every weapon, ring, armor and quick-item slot, by dropdown or typing. Empty slots use the game's real "No Equipment" items (leaving an armor slot blank makes the character invisible).
 - **Upgrade levels and paths:** per weapon, the infusion/type is a dropdown and the levels are two rows of buttons, showing only the levels that weapon can reach (limits compiled from public wikis, see `data/weapon-max-levels.json`).
@@ -31,7 +31,7 @@ The editor shows item and spell names read from **your own copy of the game**, s
 - If you've run Soulbrandt, the editor reads the game folder Soulbrandt used from Soulbrandt's own log (`%LOCALAPPDATA%\Soulbrandt\logs`) and offers it to you.
 - Otherwise (or if you answer No) it asks you to pick your Demon's Souls game folder: the one that contains `PS3_GAME`, for example a PS3 dump.
 
-It reads the item text from `PS3_GAME\USRDIR\msg\...\item.msgbnd` (plain or `.dcx`), writes `names.json` next to the program (or into `%LOCALAPPDATA%\Soulbrandt Save Editor` if that folder can't be written to), shows a success message, and then asks you to open a character file. It only happens once. Please don't share the file: it contains the game's text.
+It reads the item text from `PS3_GAME\USRDIR\msg\...\item.msgbnd` (plain or `.dcx`), writes `names.json` next to the program (or into `%LOCALAPPDATA%\Soulbrandt Save Editor` if that folder can't be written to), shows a success message, and then opens your character. It only happens once. Please don't share the file: it contains the game's text.
 
 `tools/extract_names.py` makes the same file from the command line, if you prefer.
 
@@ -42,7 +42,7 @@ dotnet build src\SaveEditor\SaveEditor.csproj -c Release
 src\SaveEditor\bin\Release\net8.0-windows\DeS-Soulbrandt-SaveEditor.exe
 ```
 
-Soulbrandt keeps characters under `%LOCALAPPDATA%\Soulbrandt\gamedata\dev_hdd0\home\00000001\savedata\BLUS30443DEMONSS005`. The game keeps **two generations** of each character (for example `USER.DAT` and `2USER.DAT`) and loads the newer one, so edit the newer file (check the modified time) or edit both. Close the game before saving. After an edit, load the character in the game and save once: the game refreshes the profile list entry itself.
+Soulbrandt keeps characters under `%LOCALAPPDATA%\Soulbrandt\gamedata\dev_hdd0\home\00000001\savedata\BLUS30443DEMONSS005`. The game keeps **two generations** of each character (for example `USER.DAT` and `2USER.DAT`). The editor pairs them (same folder, same name, class and body, and nearly identical contents), opens the newer one and writes your edit to both. Close the game before saving. After an edit, load the character in the game and save once: the game refreshes the profile list entry itself.
 
 ## Not supported
 
