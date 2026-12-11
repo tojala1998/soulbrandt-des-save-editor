@@ -90,6 +90,17 @@ namespace DarkUI.Controls
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public bool IsDragging { get; private set; }
 
+        private bool _horizontalScroll = true;
+
+        [Category("Behavior")]
+        [Description("When false, the horizontal scrollbar is never shown (long content is clipped), so it can't cover the last row.")]
+        [DefaultValue(true)]
+        public bool HorizontalScroll
+        {
+            get { return _horizontalScroll; }
+            set { _horizontalScroll = value; UpdateScrollBars(); }
+        }
+
         [Category("Behavior")]
         [Description("Determines whether scrollbars will remain visible when disabled.")]
         [DefaultValue(true)]
@@ -177,11 +188,14 @@ namespace DarkUI.Controls
             _vScrollBar.Enabled = _visibleSize.Height < ContentSize.Height;
             _hScrollBar.Enabled = _visibleSize.Width < ContentSize.Width;
 
+            if (!_horizontalScroll) _hScrollBar.Enabled = false;
+
             if (_hideScrollBars)
             {
                 _vScrollBar.Visible = _vScrollBar.Enabled;
                 _hScrollBar.Visible = _hScrollBar.Enabled;
             }
+            if (!_horizontalScroll) _hScrollBar.Visible = false;
         }
 
         private void SetVisibleSize()

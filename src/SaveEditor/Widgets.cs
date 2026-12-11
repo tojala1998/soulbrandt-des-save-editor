@@ -14,16 +14,17 @@ public class SearchBox : Control
     List<Entry> all = new();
     List<Entry> shown = new();
     bool suppress;
+    Form hooked;
     string display = "";
     public event Action<Entry> Picked;
 
     class Popup : Form
     {
-        public readonly DarkListView List = new() { Dock = DockStyle.Fill, ItemHeight = 22 };
+        public readonly DarkListView List = new() { Dock = DockStyle.Fill, ItemHeight = 22, HorizontalScroll = false };
         public Popup()
         {
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
-            TopMost = true; BackColor = Colors.DarkBorder; Padding = new Padding(1);
+            BackColor = Colors.DarkBorder; Padding = new Padding(1);   // owned by the editor window: above it, but not above other programs
             Controls.Add(List);
         }
         protected override bool ShowWithoutActivation => true;
@@ -106,7 +107,15 @@ public class SearchBox : Control
         int w = Math.Max(Width, LogicalToDeviceUnits(260));
         popup.Size = new Size(w, h);
         popup.Location = new Point(Math.Min(below.X, wa.Right - w), flip ? above.Y - h : below.Y);
-        if (!popup.Visible) { popup.Show(FindForm()); if (!tb.Focused) tb.Focus(); }
+        if (!popup.Visible)
+        {
+            var form = FindForm();
+            if (form != hooked)
+            {   // the list belongs to the editor window: it goes away when you switch to another program or move the window
+                hooked = form; form.Deactivate += (s, e) => Close(); form.LocationChanged += (s, e) => Close(); form.SizeChanged += (s, e) => Close();
+            }
+            popup.Show(form); if (!tb.Focused) tb.Focus();
+        }
     }
 
     void Close() { if (popup.Visible) popup.Hide(); }
