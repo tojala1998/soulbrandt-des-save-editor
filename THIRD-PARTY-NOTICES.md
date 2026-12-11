@@ -19,4 +19,4 @@
 
 ## Game content
 
-*Demon's Souls* and its item and spell names belong to their owners. This repository contains no game data; `names.json` is generated locally from the user's own copy of the game.
+*Demon's Souls* and its item and spell names belong to their owners. This repository contains no game data; `names.json` is generated locally, on first run, from the user's own copy of the game.

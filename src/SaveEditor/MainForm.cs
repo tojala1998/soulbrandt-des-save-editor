@@ -75,18 +75,62 @@ public class MainForm : DarkForm
         MinimumSize = new Size(700, 420);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 9.5f);
-        var namesPath = Path.Combine(AppContext.BaseDirectory, "names.json");
-        if (!File.Exists(namesPath)) { Box(DarkMessageBoxIcon.Error, "names.json is missing next to the program.\n\nIt holds item names read from your own copy of the game, so it is not included. See the README (\"Getting names.json\") for the one-line command that makes it.", "Soulbrandt Save Editor"); Load += (s, e) => Close(); return; }
+        var namesPath = ExistingNamesPath();
+        if (namesPath != null) InitNames(namesPath);   // otherwise the first-run setup below makes it from the user's game folder
+    }
+
+    void InitNames(string namesPath)
+    {
         names = Names.Load(namesPath);
         names.LoadMaxLevels(Path.Combine(AppContext.BaseDirectory, "weapon-max-levels.json"));
         DesSave.SpellNamer = id => names.Table("spells").TryGetValue(id, out var n) ? n : "Spell " + id;
         BuildUi();
     }
 
+    // names.json sits next to the program; if that folder can't be written to, in the user's app data.
+    static string AppDataNames => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Soulbrandt Save Editor", "names.json");
+    static string ExistingNamesPath() => new[] { Path.Combine(AppContext.BaseDirectory, "names.json"), AppDataNames }.FirstOrDefault(File.Exists);
+    static string NamesPathToWrite()
+    {
+        var beside = Path.Combine(AppContext.BaseDirectory, "names.json");
+        try { using (File.Create(beside + ".test", 1, FileOptions.DeleteOnClose)) { } return beside; } catch (Exception) { return AppDataNames; }
+    }
+
+    // First run: the item names are read once from the user's own copy of the game. Soulbrandt's log says which folder it
+    // runs from, so offer that first, and let the user point to a game folder (a PS3 dump) instead.
+    bool SetupNames()
+    {
+        NamesBuilder.Found found = null;
+        var auto = NamesBuilder.SoulbrandtGameFolders().Select(f => (Folder: f, Item: NamesBuilder.FindItemText(f))).FirstOrDefault(x => x.Item != null);
+        string intro = "The editor needs a list of item names. It reads them once from your own copy of Demon's Souls; none are included with the program.";
+        if (auto.Item != null)
+        {
+            if (Box(DarkMessageBoxIcon.Information, intro + "\n\nSoulbrandt runs the game from:\n" + auto.Folder + "\n\nRead the names from there? (No lets you pick another game folder.)", "Item names needed", DarkDialogButton.YesNo) == DialogResult.Yes) found = auto.Item;
+        }
+        else Box(DarkMessageBoxIcon.Information, intro + "\n\nNext, choose your Demon's Souls game folder: the one that contains PS3_GAME (the same folder Soulbrandt was set up from).", "Item names needed");
+        while (found == null)
+        {
+            using var dlg = new FolderBrowserDialog { Description = "Choose your Demon's Souls game folder (the one that contains PS3_GAME)", UseDescriptionForTitle = true, ShowNewFolderButton = false };
+            if (dlg.ShowDialog(this) != DialogResult.OK) return false;
+            Cursor = Cursors.WaitCursor; found = NamesBuilder.FindItemText(dlg.SelectedPath); Cursor = Cursors.Default;
+            if (found == null && Box(DarkMessageBoxIcon.Warning, "I couldn't find the item text in that folder. It should have PS3_GAME\\USRDIR\\msg\\...\\item.msgbnd inside. Try another folder?", "Not found", DarkDialogButton.YesNo) != DialogResult.Yes) return false;
+        }
+        try
+        {
+            var tables = NamesBuilder.Read(found.File);
+            var outPath = NamesPathToWrite();
+            NamesBuilder.Write(tables, outPath);
+            InitNames(outPath);
+            Box(DarkMessageBoxIcon.Information, $"Done. The item names ({tables.Values.Sum(v => v.Count):N0} entries, from {found.Language}) were saved to:\n{outPath}\n\nYou won't be asked again. Next, choose a character file to edit.", "Item names ready");
+            return true;
+        }
+        catch (Exception ex) { Box(DarkMessageBoxIcon.Error, "Couldn't read the item names: " + ex.Message, "Item names"); return false; }
+    }
+
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        if (names == null) return;
+        if (names == null && !SetupNames()) { Close(); return; }
         if (!(startupPath != null && TryOpen(startupPath)) && !PromptOpen()) Close();
     }
 

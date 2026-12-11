@@ -4,7 +4,7 @@ A Windows save editor for characters saved by **[Soulbrandt](https://github.com/
 
 > **Made for Soulbrandt specifically, and tested on Soulbrandt 0.2.1** (the version shown on its title screen) with USA-region saves (`BLUS30443`). Other Soulbrandt versions may work, but I haven't checked. It edits Soulbrandt's plain `USER.DAT` files. It does **not** open encrypted PS3 or RPCS3 saves (the ones with a `PARAM.PFD`); see [Not supported](#not-supported).
 
-Not affiliated with, or endorsed by, Soulbrandt's author, Sony, FromSoftware or Atlus. *Demon's Souls* is a trademark of its owners. No game data is included in this repository (see [Getting names.json](#getting-namesjson)).
+Not affiliated with, or endorsed by, Soulbrandt's author, Sony, FromSoftware or Atlus. *Demon's Souls* is a trademark of its owners. No game data is included in this repository; the editor makes its own item list from your game folder on first run (see [Getting names.json](#getting-namesjson)).
 
 ## What it does
 
@@ -23,13 +23,14 @@ Not affiliated with, or endorsed by, Soulbrandt's author, Sony, FromSoftware or 
 
 ## Getting `names.json`
 
-The editor shows item and spell names read from **your own copy of the game**, and they are not included here. Make the file once with the script in `tools/`:
+The editor shows item and spell names read from **your own copy of the game**, so none are included here. You don't have to do anything: the first time you run the editor it asks for them.
 
-```powershell
-python tools\extract_names.py "<your game folder>\PS3_GAME\USRDIR\msg\na_english\item.msgbnd"
-```
+- If you've run Soulbrandt, the editor reads the game folder Soulbrandt used from Soulbrandt's own log (`%LOCALAPPDATA%\Soulbrandt\logs`) and offers it to you.
+- Otherwise (or if you answer No) it asks you to pick your Demon's Souls game folder: the one that contains `PS3_GAME`, for example a PS3 dump.
 
-This writes `names.json` in the current folder. Put it in the repository root before building (it is copied next to the program), or drop it next to the built `.exe`. Please don't share the file: it contains the game's text.
+It reads the item text from `PS3_GAME\USRDIR\msg\...\item.msgbnd` (plain or `.dcx`), writes `names.json` next to the program (or into `%LOCALAPPDATA%\Soulbrandt Save Editor` if that folder can't be written to), shows a success message, and then asks you to open a character file. It only happens once. Please don't share the file: it contains the game's text.
+
+`tools/extract_names.py` makes the same file from the command line, if you prefer.
 
 ## Build and run
 
