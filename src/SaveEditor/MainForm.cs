@@ -642,19 +642,17 @@ public class MainForm : DarkForm
         sb.Picked += e => PickForSlot(s, e);
     }
 
-    uint SlotCat(int idx) => HandSlots.Concat(RingSlots).Concat(ArmorSlots).Concat(ToolSlots).First(x => x.Index == idx).Cat;
-
     void FillSlotList(Slot s)
     {
-        // Weapon and armor slots have "No Equipment" as their empty choice, so no separate "(none)" there.
-        var list = new List<Entry>();
-        if (s.Cat != 0 && s.Cat != 0x10000000) list.Add(new("(none)", null));
-        list.AddRange(names.BaseItems(Names.KeyFor(s.Cat)).Where(kv => FitsSlot(s, kv.Key)).Select(kv => new Entry(kv.Value, (s.Cat, kv.Key))));
+        // "(none)" is pinned to the top. In weapon and armor slots it stands for the game's No Equipment item (see PickForSlot), which is not listed under its own name.
+        var list = new List<Entry> { new("(none)", null) };
+        list.AddRange(names.BaseItems(Names.KeyFor(s.Cat)).Where(kv => FitsSlot(s, kv.Key) && !IsNoEquipment(s.Cat, kv.Key)).Select(kv => new Entry(kv.Value, (s.Cat, kv.Key))));
         slotBox[s.Index].SetEntries(list);
     }
 
     // "No Equipment" can be equipped but is just an empty slot: it never shows in the inventory box.
-    static bool IsNoEquipment(Item it) => (it.Cat == 0 && it.Id == NoWeaponId) || (it.Cat == 0x10000000 && (it.Id == 101700 || it.Id == 201700 || it.Id == 301500 || it.Id == 401500));
+    static bool IsNoEquipment(Item it) => IsNoEquipment(it.Cat, it.Id);
+    static bool IsNoEquipment(uint cat, uint id) => (cat == 0 && id == NoWeaponId) || (cat == 0x10000000 && (id == 101700 || id == 201700 || id == 301500 || id == 401500));
 
     void SetEnabled(bool on) { foreach (Control c in body.Controls.Cast<Control>().Concat(bar.Controls.Cast<Control>())) if (c != btnOpen && c != lblFile && c != lblZoom) c.Enabled = on; }
 
@@ -766,7 +764,7 @@ public class MainForm : DarkForm
     void RefreshSlotDisplay(int idx)
     {
         var it = save.Equip[idx];
-        slotBox[idx].SetDisplay(it == null ? (SlotCat(idx) is 0 or 0x10000000 ? "No Equipment" : "(none)") : names.Name(it));
+        slotBox[idx].SetDisplay(it == null || IsNoEquipment(it) ? "(none)" : names.Name(it));
         if (toolCount.TryGetValue(idx, out var cnt))
         {
             bool was = loading; loading = true;
@@ -842,7 +840,7 @@ public class MainForm : DarkForm
     {
         int ci = addCat.SelectedIndex < 0 ? 3 : addCat.SelectedIndex;
         var c = DesSave.Cats[ci];
-        addSearch.SetEntries(names.BaseItems(c.Key).Where(kv => c.Code != 0x10000000 || (kv.Key / 100000 <= 4 && FitsGender(kv.Key))).Select(kv => new Entry(kv.Value, (c.Code, kv.Key))));
+        addSearch.SetEntries(names.BaseItems(c.Key).Where(kv => !IsNoEquipment(c.Code, kv.Key) && (c.Code != 0x10000000 || (kv.Key / 100000 <= 4 && FitsGender(kv.Key)))).Select(kv => new Entry(kv.Value, (c.Code, kv.Key))));
         addSearch.SetDisplay(""); addPick = null; btnAdd.Enabled = true;
         addCount.Enabled = c.Code == 0x40000000;
     }
