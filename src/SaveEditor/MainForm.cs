@@ -560,7 +560,7 @@ public class MainForm : DarkForm
         btnSpellRemove.Click += (s, e) =>
         {
             var sp = SelectedSpell(); if (sp == null) return;
-            save.MemMagic.Remove(sp.Id); save.MemMiracle.Remove(sp.Id);
+            save.MemMagic.Remove(sp.Id); save.MemMiracle.Remove(sp.Id); loadedKnown.Remove(sp.Id);   // unlearning on purpose: it is no longer protected
             if (sp.IsNew) save.Spells.Remove(sp); else sp.Status = 1;   // a record the game already had stays, as "not learned"
             RefreshSpells(); UpdateStatus();
         };
@@ -706,6 +706,7 @@ public class MainForm : DarkForm
         for (int i = 0; i < 6; i++) tendArea[i].Value = Math.Clamp((decimal)m.TendAreas[i], -200, 200);
         SyncSlots();
         loading = false;
+        loadedKnown.Clear(); foreach (var sp in save.Spells.Where(x => x.Status == 3 || IsMem(x.Id))) loadedKnown.Add(sp.Id);
         foreach (var a in ArmorSlots) FillSlotList(a);   // the choices depend on the character's gender
         RefreshAllSlotDisplays(); RefreshInventory(); RefreshSpells(); UpdateAll();
         var wrong = ArmorSlots.Where(a => save.Equip[a.Index] is Item w && w.Cat == 0x10000000 && !FitsSlot(a, w.Id)).Select(a => $"{names.Name(save.Equip[a.Index])} in the {a.Label} slot ({(FitsGender(save.Equip[a.Index].Id) ? "wrong piece type" : save.Body == 0 ? "male-only armor on a female character" : "female-only armor on a male character")})").ToList();
@@ -861,6 +862,8 @@ public class MainForm : DarkForm
     }
 
     // ------------------------------------------------------------------ spells
+    // Spells the character already knew when the file was loaded (learned, or memorized like a class's starting spell). Swapping them out of a slot never un-learns them.
+    readonly HashSet<uint> loadedKnown = new();
     bool IsMem(uint id) => save.MemMagic.Contains(id) || save.MemMiracle.Contains(id);
     Spell SelectedSpell() => spellList.SelectedIndices.Count > 0 && spellList.SelectedIndices[0] < shownSpells.Count ? shownSpells[spellList.SelectedIndices[0]] : null;
     string SpellName(uint id) => names.Table("spells").TryGetValue(id, out var n) ? n : "Spell " + id;
@@ -940,6 +943,8 @@ public class MainForm : DarkForm
         {
             if (gone.IsNew) save.Spells.Remove(gone); else { gone.Status = gone.OrigStatus; gone.FromPick = false; }
         }
+        // A spell known from the start (Jenna's Soul Arrow is only memorized, its record says "not learned") is written as learned once it leaves a slot.
+        foreach (var k in save.Spells.Where(x => x.Status != 3 && !IsMem(x.Id) && loadedKnown.Contains(x.Id))) k.Status = 3;
         var learnedNow = save.Spells.Where(x => x.Status == 3 || IsMem(x.Id)).Select(x => x.Id).ToHashSet();
         learnBox.SetEntries(SpellsOf(false).Concat(SpellsOf(true)).Where(i => !learnedNow.Contains(i)).Select(i => new Entry(SpellName(i) + (i >= 2000 ? "   (miracle)" : "   (magic)"), i)));
         learnPick = null; learnBox.SetDisplay("");
