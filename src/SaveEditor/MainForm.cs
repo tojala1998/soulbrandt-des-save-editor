@@ -366,7 +366,7 @@ public class MainForm : DarkForm
         invList.Items.Clear(); shownItems = save.Items.ToList();
         foreach (var it in shownItems)
         {
-            string cat = DesSave.Cats.First(c => c.Code == it.Cat).Label;
+            string cat = DesSave.Cats.Where(c => c.Code == it.Cat).Select(c => c.Label).DefaultIfEmpty("Other").First();
             bool eq = save.Equip.Contains(it);
             invList.Items.Add(new DarkListItem($"{names.Name(it)}{(it.Cat == 0x40000000 ? "  x" + it.Count : "")}   [{cat}]{(eq ? "  equipped" : "")}"));
         }

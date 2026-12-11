@@ -20,7 +20,7 @@ public class Names
         return n;
     }
 
-    public static string KeyFor(uint cat) => DesSave.Cats.First(c => c.Code == cat).Key;
+    public static string KeyFor(uint cat) => DesSave.Cats.Where(c => c.Code == cat).Select(c => c.Key).DefaultIfEmpty("unknown").First();
     public Dictionary<uint, string> Table(string key) => tables.TryGetValue(key, out var t) ? t : new();
     // Optional researched data: real max upgrade level per weapon family (the game text lists levels that can't be reached).
     readonly Dictionary<uint, (int? Normal, Dictionary<int, int> Paths)> maxLv = new();
