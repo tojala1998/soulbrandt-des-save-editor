@@ -8,13 +8,14 @@ Not affiliated with, or endorsed by, Soulbrandt's author, Sony, FromSoftware or 
 
 ## What it does
 
-- **Load a character at launch.** Pick a `USER.DAT` / `2USER.DAT` etc.; the slot-list file (`04USER.DAT`) is refused.
+- **Load a character at launch.** The file picker opens in Soulbrandt's save folder (the one with the most recently changed character). Pick a `USER.DAT` / `2USER.DAT` etc.; the slot-list file (`04USER.DAT`) is refused.
 - **Safe saving.** *Save...* lists every change and asks you to confirm. It then copies the current file into a `Backups` folder next to the program (`name_YYYY-MM-DD_HH-mm-ss.DAT`), checks the copy, overwrites the file, and re-reads it to verify. It refuses to save while Soulbrandt is running.
 - **Character:** name, starting class, the eight stats (soul level and the "levels bought" value are kept consistent), souls held, character tendency and the six world tendencies (named by area).
 - **Equipment:** every weapon, ring, armor and quick-item slot, by dropdown or typing. Empty slots use the game's real "No Equipment" items (leaving an armor slot blank makes the character invisible).
 - **Upgrade levels and paths:** per weapon, with unreachable levels greyed out (limits compiled from public wikis, see `data/weapon-max-levels.json`).
 - **Inventory:** add, remove and set the stack count of items. Stackable items stack onto an existing entry; gear is added as separate entries.
-- **Spells and miracles:** the learned list, learned status, memorize / forget with slot costs and slot totals.
+- **Spells and miracles:** a slot-based builder in the style of the Mugen Monkey planner. It shows how many magic and miracle slots are free; each spell you pick takes its slots, and the number of empty dropdowns is the number of slots left. Picking a spell also learns it. A separate list shows what is learned.
+- **Resizable:** the window scales with your display, and the columns and lists grow when you make it bigger.
 
 ## Requirements
 

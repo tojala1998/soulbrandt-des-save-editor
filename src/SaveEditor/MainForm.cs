@@ -49,19 +49,17 @@ public class MainForm : DarkForm
     readonly DarkButton btnRevert = new() { Text = "Undo all changes" };
     readonly DarkButton btnOpen = new() { Text = "Open another file…" };
     readonly DarkLabel lblStatus = new() { AutoSize = true };
-    readonly Panel body = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    // A scrolling panel that doesn't jump to the focused control whenever the window is resized.
+    sealed class BodyPanel : Panel { protected override Point ScrollToControl(Control activeControl) => DisplayRectangle.Location; }
+    readonly Panel body = new BodyPanel { Dock = DockStyle.Fill, AutoScroll = true };
     readonly Panel bar = new() { Dock = DockStyle.Bottom, Height = 52 };
     Entry addPick;
     readonly DarkListView spellList = new();
-    readonly SearchBox spellAdd = new();
-    readonly DarkButton btnSpellAdd = new() { Text = "Add" };
-    readonly DarkButton btnSpellRemove = new() { Text = "Remove" };
+    readonly DarkButton btnSpellRemove = new() { Text = "Unlearn" };
     readonly DarkNumericUpDown spellSlots = Num(0, 10, 0);
     readonly DarkNumericUpDown miracleSlots = Num(0, 10, 0);
-    Entry spellPick;
-    readonly DarkButton btnMemorize = new() { Text = "Memorize" };
-    readonly DarkLabel lblSlotUse = new() { AutoSize = true, ForeColor = Colors.DisabledText };
-    readonly DarkComboBox spellStatus = new() { Width = 120 };
+    readonly Panel magicHost = new(), miracleHost = new();
+    readonly DarkLabel lblMagicFree = new() { AutoSize = true }, lblMiracleFree = new() { AutoSize = true };
     List<Spell> shownSpells = new();
 
     static DarkNumericUpDown Num(decimal min, decimal max, int dec) => new() { Minimum = min, Maximum = max, DecimalPlaces = dec, Width = 80, TextAlign = HorizontalAlignment.Right };
@@ -70,13 +68,17 @@ public class MainForm : DarkForm
     {
         startupPath = path;
         Text = "Soulbrandt Save Editor  -  Demon's Souls";
+        // The layout is designed at 96 dpi and scales with the display; the columns then grow with the window (LayoutCols).
+        AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96f, 96f);   // (the mode resets the dimensions, so set them second)
         var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
-        ClientSize = new Size(Math.Min(1440, wa.Width - 40), Math.Min(916, wa.Height - 70));
-        MinimumSize = new Size(700, 420);
+        float s = DeviceDpi / 96f;
+        ClientSize = new Size((int)(Math.Min(1700 * s, wa.Width - 40) / s), (int)(Math.Min(940 * s, wa.Height - 70) / s));
+        MinimumSize = new Size((int)(700 * s), (int)(420 * s));
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 9.5f);
         var namesPath = ExistingNamesPath();
-        if (namesPath != null) InitNames(namesPath);   // otherwise the first-run setup below makes it from the user's game folder
+        if (namesPath != null) InitNames(namesPath);
+        else if (!SetupNames()) Load += (sender, e) => Close();   // first run: make names.json from the user's game folder
     }
 
     void InitNames(string namesPath)
@@ -101,19 +103,28 @@ public class MainForm : DarkForm
     bool SetupNames()
     {
         NamesBuilder.Found found = null;
-        var auto = NamesBuilder.SoulbrandtGameFolders().Select(f => (Folder: f, Item: NamesBuilder.FindItemText(f))).FirstOrDefault(x => x.Item != null);
         string intro = "The editor needs a list of item names. It reads them once from your own copy of Demon's Souls; none are included with the program.";
-        if (auto.Item != null)
+        // Soulbrandt's own record of where the game is: the game folder it runs from, else the copy of the text in its own cache.
+        Cursor = Cursors.WaitCursor;
+        string where = null;
+        var game = NamesBuilder.SoulbrandtGameFolders().Select(f => (Folder: f, Item: NamesBuilder.FindItemText(f))).FirstOrDefault(x => x.Item != null);
+        if (game.Item != null) { found = game.Item; where = "Soulbrandt runs the game from:\n" + game.Folder; }
+        else
         {
-            if (Box(DarkMessageBoxIcon.Information, intro + "\n\nSoulbrandt runs the game from:\n" + auto.Folder + "\n\nRead the names from there? (No lets you pick another game folder.)", "Item names needed", DarkDialogButton.YesNo) == DialogResult.Yes) found = auto.Item;
+            foreach (var d in NamesBuilder.SoulbrandtDataFolders()) { found = NamesBuilder.FindInCache(d); if (found != null) { where = "The game folder is gone, but Soulbrandt's own files still hold a copy:\n" + d; break; } }
         }
-        else Box(DarkMessageBoxIcon.Information, intro + "\n\nNext, choose your Demon's Souls game folder: the one that contains PS3_GAME (the same folder Soulbrandt was set up from).", "Item names needed");
+        Cursor = Cursors.Default;
+        if (found != null)
+        {
+            if (Box(DarkMessageBoxIcon.Information, intro + "\n\n" + where + "\n\nRead the names from there? (No lets you pick a folder yourself.)", "Item names needed", DarkDialogButton.YesNo) != DialogResult.Yes) found = null;
+        }
+        else Box(DarkMessageBoxIcon.Information, intro + "\n\nNext, choose your Demon's Souls game folder (the one that contains PS3_GAME), or Soulbrandt's data folder.", "Item names needed");
         while (found == null)
         {
-            using var dlg = new FolderBrowserDialog { Description = "Choose your Demon's Souls game folder (the one that contains PS3_GAME)", UseDescriptionForTitle = true, ShowNewFolderButton = false };
+            using var dlg = new FolderBrowserDialog { Description = "Choose your Demon's Souls game folder (the one that contains PS3_GAME), or Soulbrandt's data folder", UseDescriptionForTitle = true, ShowNewFolderButton = false };
             if (dlg.ShowDialog(this) != DialogResult.OK) return false;
-            Cursor = Cursors.WaitCursor; found = NamesBuilder.FindItemText(dlg.SelectedPath); Cursor = Cursors.Default;
-            if (found == null && Box(DarkMessageBoxIcon.Warning, "I couldn't find the item text in that folder. It should have PS3_GAME\\USRDIR\\msg\\...\\item.msgbnd inside. Try another folder?", "Not found", DarkDialogButton.YesNo) != DialogResult.Yes) return false;
+            Cursor = Cursors.WaitCursor; found = NamesBuilder.FindAnywhere(dlg.SelectedPath); Cursor = Cursors.Default;
+            if (found == null && Box(DarkMessageBoxIcon.Warning, "I couldn't find the item text in that folder. A game folder has PS3_GAME\\USRDIR\\msg\\...\\item.msgbnd inside; Soulbrandt's data folder has hdd1\\cache. Try another folder?", "Not found", DarkDialogButton.YesNo) != DialogResult.Yes) return false;
         }
         try
         {
@@ -130,7 +141,8 @@ public class MainForm : DarkForm
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        if (names == null && !SetupNames()) { Close(); return; }
+        if (names == null) return;
+        LayoutCols();
         if (!(startupPath != null && TryOpen(startupPath)) && !PromptOpen()) Close();
     }
 
@@ -141,26 +153,49 @@ public class MainForm : DarkForm
     }
 
     // ------------------------------------------------------------------ layout
-    DarkSectionPanel Col(string header, int x, int w, int h) { var p = new DarkSectionPanel { SectionHeader = header, Location = new Point(x, 84), Size = new Size(w, 770) }; body.Controls.Add(p); return p; }
+    // Columns are laid out by LayoutCols: design width (at 96 dpi) plus a share of any extra window width.
+    readonly List<(DarkSectionPanel P, int W, double Grow)> cols = new();
+    int Px(int v) => (int)Math.Round(v * DeviceDpi / 96.0);
+    DarkSectionPanel Col(string header, int w, double grow)
+    {
+        var p = new DarkSectionPanel { SectionHeader = header, Location = new Point(12, 84), Size = new Size(w, 770) };
+        body.Controls.Add(p); cols.Add((p, w, grow)); return p;
+    }
+    void LayoutCols()
+    {
+        if (cols.Count == 0 || !IsHandleCreated) return;
+        int top = Px(84), gap = Px(12);
+        int dw = cols.Sum(c => Px(c.W)) + gap * (cols.Count + 1);
+        int cw = body.ClientSize.Width, extra = Math.Max(0, cw - dw);
+        int h = Math.Max(Px(700), body.ClientSize.Height - top - gap);
+        // Lay out at scroll position 0, then put the scroll position back (setting bounds while scrolled drifts the offset).
+        var scroll = body.AutoScrollPosition;
+        body.AutoScrollPosition = Point.Empty;
+        body.AutoScrollMinSize = new Size(dw, top + Px(700) + gap);
+        int x = gap;
+        foreach (var c in cols) { int w = Px(c.W) + (int)(extra * c.Grow); c.P.SetBounds(x, top, w, h); x += w + gap; }
+        btnOpen.Left = Math.Max(Math.Max(cw, dw) - btnOpen.Width - gap, Px(300));
+        if (scroll != Point.Empty) body.AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
+    }
     static T At<T>(T c, int x, int y, int w = 0, int h = 0) where T : Control { c.Location = new Point(x, y); if (w > 0) c.Width = w; if (h > 0) c.Height = h; return c; }
 
     void BuildUi()
     {
-        body.Controls.Add(At(new DarkLabel { Text = "Name", AutoSize = true, ForeColor = Colors.DisabledText }, 14, 6));
-        body.Controls.Add(At(txtName, 14, 22));
+        body.Controls.Add(At(new DarkLabel { Text = "Name", AutoSize = true, ForeColor = Colors.DisabledText }, 14, 4));
+        body.Controls.Add(At(txtName, 14, 26));
         txtName.TextChanged += (s, e) => { if (loading || save == null) return; save.Name = txtName.Text; UpdateStatus(); };
-        body.Controls.Add(At(new DarkLabel { Text = "Starting class", AutoSize = true, ForeColor = Colors.DisabledText }, 290, 6));
-        body.Controls.Add(At(clsBox, 290, 22, 180));
+        body.Controls.Add(At(new DarkLabel { Text = "Starting class", AutoSize = true, ForeColor = Colors.DisabledText }, 290, 4));
+        body.Controls.Add(At(clsBox, 290, 26, 180));
         clsBox.SetEntries(DesSave.Classes.Select((c, i) => new Entry(c.Name, i)));
         clsBox.Picked += e => { if (loading || save == null) return; save.Cls = (int)e.Tag; UpdateAll(); };
-        body.Controls.Add(At(lblGender, 490, 28));
-        body.Controls.Add(At(lblFile, 16, 52));
+        body.Controls.Add(At(lblGender, 490, 32));
+        body.Controls.Add(At(lblFile, 16, 62));
         lblFile.ForeColor = Colors.DisabledText;
         body.Controls.Add(At(btnOpen, 1240, 14, 170, 28));
         btnOpen.Click += (s, e) => { if (ConfirmDiscard()) PromptOpen(); };
 
         // ---- column 1: stats
-        var c1 = Col("CHARACTER", 12, 330, 760);
+        var c1 = Col("CHARACTER", 316, 0);
         c1.Controls.Add(At(new DarkLabel { Text = "Soul Level", AutoSize = true, Font = new Font("Segoe UI", 11f) }, 14, 42));
         c1.Controls.Add(At(lblLevel, 270, 36));
         c1.Controls.Add(At(new DarkLabel { Text = "Base", AutoSize = true, ForeColor = Colors.DisabledText }, 168, 76));
@@ -190,16 +225,16 @@ public class MainForm : DarkForm
             c1.Controls.Add(tendArea[i]);
             tendArea[i].ValueChanged += (s, e) => { if (loading) return; save.TendAreas[k] = (float)tendArea[k].Value; UpdateStatus(); };
         }
-        c1.Controls.Add(At(new DarkLabel { Text = "Positive = white, negative = black. Slot-to-world names come from the reference editor's offsets.", AutoSize = false, Size = new Size(300, 40), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 716));
+        c1.Controls.Add(At(new DarkLabel { Text = "Positive = white, negative = black. Slot-to-world names come from the reference editor's offsets.", AutoSize = false, Size = new Size(290, 40), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 716));
 
         // ---- column 2: hands + rings
-        var c2 = Col("WEAPONS AND RINGS", 350, 430, 760);
+        var c2 = Col("WEAPONS AND RINGS", 400, 0.3);
         int yy = 40;
         foreach (var s in HandSlots)
         {
             c2.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy));
-            AddSlotBox(c2, s, 14, yy + 20, 390);
-            var strip = At(new LevelStrip(), 14, yy + 50, 390);
+            AddSlotBox(c2, s, 14, yy + 20, 372);
+            var strip = At(new LevelStrip(), 14, yy + 50, 372);
             slotLevel[s.Index] = strip; c2.Controls.Add(strip);
             int idx = s.Index;
             strip.Changed += () => { RefreshSlotDisplay(idx); RefreshInventory(); UpdateStatus(); };
@@ -209,69 +244,92 @@ public class MainForm : DarkForm
         foreach (var s in RingSlots)
         {
             c2.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy));
-            AddSlotBox(c2, s, 14, yy + 20, 390);
+            AddSlotBox(c2, s, 14, yy + 20, 372);
             yy += 62;
         }
+        c2.Resize += (s, e) => { foreach (Control c in c2.Controls) if (c is SearchBox || c is LevelStrip) c.Width = c2.Width - Px(28); };
 
         // ---- column 3: armor + quick items
-        var c3 = Col("ARMOR AND ITEMS", 788, 300, 760);
+        var c3 = Col("ARMOR AND ITEMS", 262, 0.1);
         yy = 40;
-        foreach (var s in ArmorSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy)); AddSlotBox(c3, s, 14, yy + 20, 270); yy += 62; }
+        foreach (var s in ArmorSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy)); AddSlotBox(c3, s, 14, yy + 20, 234); yy += 62; }
         yy += 12;
-        foreach (var s in ToolSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy)); AddSlotBox(c3, s, 14, yy + 20, 270); yy += 62; }
+        foreach (var s in ToolSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy)); AddSlotBox(c3, s, 14, yy + 20, 234); yy += 62; }
 
-        // ---- spells (bottom of column 3)
-        c3.Controls.Add(At(new DarkLabel { Text = "SPELLS AND MIRACLES (learned)", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 552));
-        c3.Controls.Add(At(spellList, 14, 574, 270, 66));
-        c3.Controls.Add(At(spellAdd, 14, 646, 190));
-        c3.Controls.Add(At(btnSpellAdd, 210, 644, 74, 28));
-        c3.Controls.Add(At(new DarkLabel { Text = "Status", AutoSize = true }, 14, 683));
-        foreach (var n in Spell.StatusNames) spellStatus.Items.Add(n);
-        c3.Controls.Add(At(spellStatus, 64, 678));
-        c3.Controls.Add(At(btnSpellRemove, 194, 678, 90, 26));
-        c3.Controls.Add(At(btnMemorize, 14, 710, 100, 26));
-        c3.Controls.Add(At(lblSlotUse, 122, 715));
-        c3.Controls.Add(At(new DarkLabel { Text = "Magic slots", AutoSize = true }, 14, 747));
-        c3.Controls.Add(At(spellSlots, 94, 742, 56));
-        c3.Controls.Add(At(new DarkLabel { Text = "Miracle slots", AutoSize = true }, 158, 747));
-        c3.Controls.Add(At(miracleSlots, 236, 742, 48));
-        btnMemorize.Click += (s, e) => ToggleMemorize();
-        spellStatus.SelectedIndexChanged += (s, e) =>
+        c3.Resize += (s, e) => { foreach (Control c in c3.Controls) if (c is SearchBox) c.Width = c3.Width - Px(28); };
+
+        // ---- column 4: spells. A slot-based builder like the Mugen Monkey planner: each spell you pick uses its slots, and the
+        //      number of empty dropdowns is the number of slots still free.
+        var c4 = Col("SPELLS AND MIRACLES", 300, 0.4);
+        var gold = Color.FromArgb(214, 178, 100);
+        c4.Controls.Add(At(new DarkLabel { Text = "MAGIC", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 40));
+        c4.Controls.Add(At(new DarkLabel { Text = "Slots", AutoSize = true }, 172, 42));
+        c4.Controls.Add(At(spellSlots, 222, 36, 64));
+        c4.Controls.Add(At(lblMagicFree, 14, 68));
+        c4.Controls.Add(At(magicHost, 14, 96, 272, 7 * 32));
+        c4.Controls.Add(At(new DarkLabel { Text = "MIRACLES", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 336));
+        c4.Controls.Add(At(new DarkLabel { Text = "Slots", AutoSize = true }, 172, 338));
+        c4.Controls.Add(At(miracleSlots, 222, 332, 64));
+        c4.Controls.Add(At(lblMiracleFree, 14, 364));
+        c4.Controls.Add(At(miracleHost, 14, 392, 272, 5 * 32));
+        c4.Controls.Add(At(new DarkLabel { Text = "LEARNED", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 566));
+        spellList.ItemHeight = 26; spellList.Font = new Font("Segoe UI", 10f);
+        c4.Controls.Add(At(spellList, 14, 592, 272, 120));
+        c4.Controls.Add(At(btnSpellRemove, 14, 722, 120, 28));
+        c4.Resize += (s, e) =>
         {
-            if (loading) return; var sp = SelectedSpell();
-            if (sp != null && spellStatus.SelectedIndex >= 0) { sp.Status = (uint)spellStatus.SelectedIndex; RefreshSpells(sp); UpdateStatus(); }
+            int w = c4.Width, h = c4.Height;
+            foreach (var host in new[] { magicHost, miracleHost }) { host.Width = w - Px(28); foreach (Control c in host.Controls) c.Width = host.Width; }
+            spellList.Width = w - Px(28); spellList.Height = Math.Max(Px(60), h - Px(592) - Px(58));
+            btnSpellRemove.Top = h - Px(48);
         };
-        spellSlots.ValueChanged += (s, e) => { if (loading) return; save.SpellSlots = (uint)spellSlots.Value; RefreshSpells(SelectedSpell()); UpdateStatus(); };
-        miracleSlots.ValueChanged += (s, e) => { if (loading) return; save.MiracleSlots = (uint)miracleSlots.Value; RefreshSpells(SelectedSpell()); UpdateStatus(); };
-        spellAdd.SetEntries(names.Table("spells").Where(kv => kv.Key >= 1000).OrderBy(kv => kv.Key).Select(kv => new Entry(kv.Value, kv.Key)));
-        spellAdd.Picked += e => spellPick = e;
-        btnSpellAdd.Click += (s, e) => AddSpell();
-        btnSpellRemove.Click += (s, e) => { var sp = SelectedSpell(); if (sp != null) { save.Spells.Remove(sp); save.MemMagic.Remove(sp.Id); save.MemMiracle.Remove(sp.Id); RefreshSpells(); UpdateStatus(); } };
-        spellList.SelectedIndicesChanged += (s, e) => OnSpellSelect();
+        spellSlots.ValueChanged += (s, e) => { if (loading) return; save.SpellSlots = (uint)spellSlots.Value; RefreshSpells(); UpdateStatus(); };
+        miracleSlots.ValueChanged += (s, e) => { if (loading) return; save.MiracleSlots = (uint)miracleSlots.Value; RefreshSpells(); UpdateStatus(); };
+        btnSpellRemove.Click += (s, e) =>
+        {
+            var sp = SelectedSpell(); if (sp == null) return;
+            save.MemMagic.Remove(sp.Id); save.MemMiracle.Remove(sp.Id);
+            if (sp.IsNew) save.Spells.Remove(sp); else sp.Status = 1;   // a record the game already had stays, as "not learned"
+            RefreshSpells(); UpdateStatus();
+        };
+        spellList.SelectedIndicesChanged += (s, e) => btnSpellRemove.Enabled = SelectedSpell() != null;
 
-        // ---- column 4: inventory
-        var c4 = Col("INVENTORY", 1096, 332, 760);
-        c4.Controls.Add(At(invList, 12, 36, 304, 330));
+        // ---- column 5: inventory (the list takes all the spare height; the add-an-item block sits at the bottom)
+        var c5 = Col("INVENTORY", 330, 0.3);
+        invList.ItemHeight = 26; invList.Font = new Font("Segoe UI", 10.5f);
+        c5.Controls.Add(At(invList, 12, 36, 306, 408));
         invList.SelectedIndicesChanged += (s, e) => OnInvSelect();
-        c4.Controls.Add(At(new DarkLabel { Text = "Stack", AutoSize = true }, 14, 380));
-        c4.Controls.Add(At(invCount, 60, 376, 70));
+        var lblStack = At(new DarkLabel { Text = "Stack", AutoSize = true }, 14, 458); c5.Controls.Add(lblStack);
+        c5.Controls.Add(At(invCount, 60, 454, 70));
         invCount.ValueChanged += (s, e) => { if (loading) return; var it = SelectedItem(); if (it != null) { it.Count = (uint)invCount.Value; RefreshInventory(keepSel: true); UpdateStatus(); } };
-        c4.Controls.Add(At(btnRemove, 200, 374, 112, 28));
+        c5.Controls.Add(At(btnRemove, 210, 452, 108, 28));
         btnRemove.Click += (s, e) => { var it = SelectedItem(); if (it != null && !save.Equip.Contains(it)) { save.Items.Remove(it); RefreshInventory(); UpdateStatus(); } };
-        c4.Controls.Add(At(invLevel, 12, 410, 304));
+        c5.Controls.Add(At(invLevel, 12, 484, 306));
         invLevel.Changed += () => { RefreshInventory(keepSel: true); RefreshAllSlotDisplays(); UpdateStatus(); };
-        c4.Controls.Add(At(new DarkLabel { Text = "ADD AN ITEM", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 490));
+        var lblAdd = At(new DarkLabel { Text = "ADD AN ITEM", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 564); c5.Controls.Add(lblAdd);
         foreach (var c in DesSave.Cats) addCat.Items.Add(c.Label);
         addCat.SelectedIndex = 3;
-        c4.Controls.Add(At(addCat, 14, 518));
+        c5.Controls.Add(At(addCat, 14, 592));
         addCat.SelectedIndexChanged += (s, e) => FillAddList();
-        c4.Controls.Add(At(addSearch, 14, 552, 300));
+        c5.Controls.Add(At(addSearch, 14, 626, 302));
         addSearch.Picked += e => addPick = e;
-        c4.Controls.Add(At(new DarkLabel { Text = "Count", AutoSize = true }, 14, 592));
-        c4.Controls.Add(At(addCount, 66, 588, 70));
-        c4.Controls.Add(At(btnAdd, 200, 586, 112, 28));
+        var lblCount = At(new DarkLabel { Text = "Count", AutoSize = true }, 14, 666); c5.Controls.Add(lblCount);
+        c5.Controls.Add(At(addCount, 66, 662, 70));
+        c5.Controls.Add(At(btnAdd, 206, 660, 112, 28));
         btnAdd.Click += (s, e) => AddItem();
-        c4.Controls.Add(At(new DarkLabel { Text = "Weapons are added at +0; use the level buttons after adding.", AutoSize = false, Size = new Size(300, 50), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 626));
+        var lblNote = At(new DarkLabel { Text = "Weapons are added at +0; use the level buttons after adding.", AutoSize = false, Size = new Size(302, 50), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 700); c5.Controls.Add(lblNote);
+        c5.Resize += (s, e) =>
+        {
+            int w = c5.Width, h = c5.Height;
+            invList.Width = w - Px(24); invList.Height = Math.Max(Px(80), h - Px(36) - Px(326));
+            lblStack.Top = h - Px(312); invCount.Top = h - Px(316); btnRemove.Top = h - Px(318); btnRemove.Left = w - Px(12) - btnRemove.Width;
+            invLevel.Top = h - Px(286); invLevel.Width = w - Px(24);
+            lblAdd.Top = h - Px(206); addCat.Top = h - Px(178); addSearch.Top = h - Px(144); addSearch.Width = w - Px(28);
+            lblCount.Top = h - Px(104); addCount.Top = h - Px(108); btnAdd.Top = h - Px(110); btnAdd.Left = w - Px(14) - btnAdd.Width;
+            lblNote.Top = h - Px(70); lblNote.Width = w - Px(28);
+        };
+
+        body.Resize += (s, e) => LayoutCols();
 
         // ---- bottom bar
         bar.Controls.Add(At(btnSave, 12, 9, 170, 34));
@@ -314,10 +372,26 @@ public class MainForm : DarkForm
         }
     }
 
+    // Soulbrandt's save folder: the character folder (normal or seamless co-op) whose newest USER.DAT is most recent.
     static string DefaultFolder()
     {
-        var p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Soulbrandt", "gamedata", "dev_hdd0", "home", "00000001", "savedata");
-        return Directory.Exists(p) ? p : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var roots = new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Soulbrandt", "gamedata", "dev_hdd0", "home", "00000001") };
+        foreach (var d in NamesBuilder.SoulbrandtDataFolders())
+            if (Path.GetDirectoryName(d.TrimEnd('\\', '/')) is string parent) roots.Add(Path.Combine(parent, "gamedata", "dev_hdd0", "home", "00000001"));
+        string best = null, anySaveRoot = null; var bestTime = DateTime.MinValue;
+        foreach (var r in roots.Where(Directory.Exists))
+            foreach (var sd in new[] { "savedata", "savedata-coop" })
+            {
+                var s = Path.Combine(r, sd); if (!Directory.Exists(s)) continue;
+                anySaveRoot ??= s;
+                foreach (var dir in Directory.GetDirectories(s, "*DEMONSS005*"))
+                    foreach (var f in Directory.GetFiles(dir, "*USER.DAT"))
+                    {
+                        var wt = File.GetLastWriteTime(f);
+                        if (wt > bestTime && Path.GetFileName(f) != "04USER.DAT" && Path.GetFileName(f) != "204USER.DAT") { bestTime = wt; best = dir; }
+                    }
+            }
+        return best ?? anySaveRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     }
 
     bool TryOpen(string path)
@@ -458,53 +532,75 @@ public class MainForm : DarkForm
 
     // ------------------------------------------------------------------ spells
     bool IsMem(uint id) => save.MemMagic.Contains(id) || save.MemMiracle.Contains(id);
+    Spell SelectedSpell() => spellList.SelectedIndices.Count > 0 && spellList.SelectedIndices[0] < shownSpells.Count ? shownSpells[spellList.SelectedIndices[0]] : null;
+    string SpellName(uint id) => names.Table("spells").TryGetValue(id, out var n) ? n : "Spell " + id;
+    string SpellLabel(uint id) => SpellName(id) + "   (" + DesSave.CostOf(id) + (DesSave.CostOf(id) == 1 ? " slot)" : " slots)");
+    IEnumerable<uint> SpellsOf(bool miracle) => names.Table("spells").Keys.Where(i => miracle ? i >= 2000 : i >= 1000 && i < 2000)
+        .OrderBy(i => DesSave.SortKey.TryGetValue(i, out var k) ? k : 99u).ThenBy(i => i);
 
-    void ToggleMemorize()
+    // Picking a spell in the builder also makes sure the character has learned it.
+    bool EnsureLearned(uint id)
     {
-        var sp = SelectedSpell(); if (sp == null) return;
-        bool mir = sp.Id >= 2000; var list = mir ? save.MemMiracle : save.MemMagic;
-        if (list.Contains(sp.Id)) list.Remove(sp.Id);
+        var sp = save.Spells.FirstOrDefault(x => x.Id == id);
+        if (sp != null) { sp.Status = 3; return true; }
+        if (save.Spells.Count >= DesSave.SpellMax) { Box(DarkMessageBoxIcon.Warning, "The spell list is full.", "Spells"); return false; }
+        save.Spells.Add(new Spell { Id = id, Status = 3, Sort = DesSave.SortKey.TryGetValue(id, out var k) ? k : 99, IsNew = true });
+        return true;
+    }
+
+    // One dropdown per memorized spell (swap it or choose "(empty)"), then one empty dropdown per free slot.
+    void RebuildBuilder(Panel host, bool miracle, DarkLabel lblFree)
+    {
+        var mem = miracle ? save.MemMiracle : save.MemMagic;
+        int total = (int)save.SlotsTotal(miracle), used = save.SlotsUsed(miracle), free = Math.Max(0, total - used);
+        int cap = miracle ? DesSave.MemMiracleMax : DesSave.MemMagicMax;
+        lblFree.Text = used > total ? $"Over by {used - total} (the game may not keep these)" : $"{free} of {total} slot{(total == 1 ? "" : "s")} free";
+        lblFree.ForeColor = used > total ? Color.FromArgb(214, 110, 100) : free == 0 ? Colors.DisabledText : Colors.LightText;
+        foreach (var c in host.Controls.Cast<Control>().ToList()) { host.Controls.Remove(c); c.Dispose(); }
+        int rows = mem.Count + Math.Min(free, Math.Max(0, cap - mem.Count));
+        for (int r = 0; r < rows; r++)
+        {
+            bool filled = r < mem.Count; uint cur = filled ? mem[r] : 0;
+            int room = free + (filled ? DesSave.CostOf(cur) : 0);
+            var ids = new List<uint?> { null };
+            var cb = new DarkComboBox { Location = new Point(0, r * Px(32)), Width = host.Width, Font = Font };
+            host.Controls.Add(cb);   // add first: the control paints its text from the selection once it is in the window
+            cb.Items.Add(filled ? "(empty this slot)" : "(choose a spell)");
+            if (filled) { cb.Items.Add(SpellLabel(cur)); ids.Add(cur); }
+            foreach (var o in SpellsOf(miracle).Where(i => !mem.Contains(i) && DesSave.CostOf(i) <= room)) { cb.Items.Add(SpellLabel(o)); ids.Add(o); }
+            cb.SelectedIndex = filled ? 1 : 0;
+            int row = r; bool wasFilled = filled;
+            cb.SelectedIndexChanged += (s, e) =>
+            {
+                if (loading || cb.SelectedIndex < 0) return;
+                var pick = ids[cb.SelectedIndex];
+                BeginInvoke(() => OnBuilderPick(mem, row, wasFilled, pick));   // after this dropdown finishes closing
+            };
+            cb.Invalidate();
+        }
+    }
+
+    void OnBuilderPick(List<uint> mem, int row, bool filled, uint? pick)
+    {
+        if (save == null) return;
+        if (pick == null) { if (filled) mem.RemoveAt(row); }
         else
         {
-            int room = (int)save.SlotsTotal(mir) - save.SlotsUsed(mir);
-            if (DesSave.CostOf(sp.Id) > room) { Box(DarkMessageBoxIcon.Information, $"{names.Table("spells")[sp.Id]} needs {DesSave.CostOf(sp.Id)} slot(s) and only {Math.Max(room, 0)} are free. Raise the slot count or forget another spell first.", "Memorize"); return; }
-            if (list.Count >= (mir ? DesSave.MemMiracleMax : DesSave.MemMagicMax)) { Box(DarkMessageBoxIcon.Information, "All memory entries are in use.", "Memorize"); return; }
-            list.Add(sp.Id);
+            if (!EnsureLearned(pick.Value)) { RefreshSpells(); return; }
+            if (filled) mem[row] = pick.Value; else mem.Add(pick.Value);
         }
-        RefreshSpells(sp); UpdateStatus();
+        RefreshSpells(); UpdateStatus();
     }
 
-    Spell SelectedSpell() => spellList.SelectedIndices.Count > 0 && spellList.SelectedIndices[0] < shownSpells.Count ? shownSpells[spellList.SelectedIndices[0]] : null;
-
-    void RefreshSpells(Spell keep = null)
+    void RefreshSpells()
     {
         bool was = loading; loading = true;
-        spellList.Items.Clear(); shownSpells = save.Spells.ToList();
-        foreach (var s in shownSpells) spellList.Items.Add(new DarkListItem((names.Table("spells").TryGetValue(s.Id, out var n) ? n : "Spell " + s.Id) + "  [" + Spell.StatusNames[Math.Min(s.Status, 3u)] + "]" + (IsMem(s.Id) ? "  MEMORIZED" : "")));
-        if (keep != null && shownSpells.Contains(keep)) spellList.SelectItem(shownSpells.IndexOf(keep));
+        RebuildBuilder(magicHost, false, lblMagicFree);
+        RebuildBuilder(miracleHost, true, lblMiracleFree);
+        spellList.Items.Clear(); shownSpells = save.Spells.Where(s => s.Status == 3).ToList();
+        foreach (var s in shownSpells) spellList.Items.Add(new DarkListItem(SpellName(s.Id) + (IsMem(s.Id) ? "   (memorized)" : "")));
+        btnSpellRemove.Enabled = false;
         loading = was;
-        OnSpellSelect();
-    }
-
-    void OnSpellSelect()
-    {
-        var sp = SelectedSpell(); bool was = loading; loading = true;
-        btnSpellRemove.Enabled = sp != null; spellStatus.Enabled = sp != null;
-        btnMemorize.Enabled = sp != null; btnMemorize.Text = sp != null && IsMem(sp.Id) ? "Forget" : "Memorize";
-        lblSlotUse.Text = $"magic {save.SlotsUsed(false)}/{save.SpellSlots}   miracle {save.SlotsUsed(true)}/{save.MiracleSlots}" + (sp != null ? $"   (costs {DesSave.CostOf(sp.Id)})" : "");
-        spellStatus.SelectedIndex = sp == null ? -1 : (int)Math.Min(sp.Status, 3u);
-        loading = was;
-    }
-
-    void AddSpell()
-    {
-        if (spellPick == null) { Box(DarkMessageBoxIcon.Information, "Type in the box and pick a spell from the list first.", "Add a spell"); return; }
-        uint id = (uint)spellPick.Tag;
-        spellPick = null; spellAdd.SetDisplay("");
-        if (save.Spells.Any(x => x.Id == id)) { Box(DarkMessageBoxIcon.Information, "That spell is already learned.", "Add a spell"); return; }
-        if (save.Spells.Count >= DesSave.SpellMax) { Box(DarkMessageBoxIcon.Warning, "The spell list is full.", "Add a spell"); return; }
-        save.Spells.Add(new Spell { Id = id, Status = 3, Sort = DesSave.SortKey.TryGetValue(id, out var k) ? k : 99, IsNew = true });
-        RefreshSpells(); UpdateStatus();
     }
 
     // ------------------------------------------------------------------ save
