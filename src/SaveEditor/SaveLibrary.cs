@@ -112,6 +112,14 @@ public static class SaveLibrary
 
     // The characters in every save folder: normal ones first, then co-op, each in file (save) order. The slot-list files in the same folders
     // aren't characters and are skipped.
+    // The game names a character's other generation by putting a digit in front of the file name: USER.DAT / 2USER.DAT, 02USER.DAT / 202USER.DAT.
+    // Two files named like that with the same character name, class and body are a pair however far the game has played them apart.
+    static bool IsGenerationPair(string a, string b)
+    {
+        string x = Path.GetFileNameWithoutExtension(a), y = Path.GetFileNameWithoutExtension(b);
+        return y == "1" + x || y == "2" + x || x == "1" + y || x == "2" + y;
+    }
+
     public static List<CharacterSave> Discover(out List<string> searched)
     {
         var roots = DataRoots();
@@ -131,7 +139,7 @@ public static class SaveLibrary
                 // The other generation: same folder, same name, class and body, and nearly the same bytes. Only ever one partner, so two
                 // characters that happen to look alike are never merged.
                 var same = chars.Where(o => !used.Contains(o.File) && o.Save.Name == c.Save.Name && o.Save.Cls == c.Save.Cls && o.Save.Body == c.Save.Body).ToList();
-                var twin = same.Count == 1 && Similarity(c.Bytes, same[0].Bytes) >= 0.8 ? same[0] : default;
+                var twin = same.Count == 1 && (IsGenerationPair(c.File, same[0].File) || Similarity(c.Bytes, same[0].Bytes) >= 0.8) ? same[0] : default;
                 var files = new List<(string File, DesSave Save, byte[] Bytes)> { c };
                 if (twin.File != null) { files.Add(twin); used.Add(twin.File); }
                 files = files.OrderBy(x => File.GetLastWriteTime(x.File)).ToList();
