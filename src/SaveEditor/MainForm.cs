@@ -49,6 +49,7 @@ public class MainForm : DarkForm
     readonly DarkButton btnAdd = new() { Text = "Add" };
     readonly DarkButton btnSave = new() { Text = "Save…", ButtonStyle = DarkButtonStyle.Normal };
     readonly DarkButton btnRevert = new() { Text = "Undo all changes" };
+    readonly DarkButton btnHistory = new() { Text = "Version history…" };
     bool startMaximized;
     readonly DarkButton btnOpen = new() { Text = "Load another character…" };
     readonly DarkLabel lblStatus = new() { AutoSize = true };
@@ -367,7 +368,9 @@ public class MainForm : DarkForm
         // ---- bottom bar
         bar.Controls.Add(At(btnSave, 12, 9, 170, 34));
         bar.Controls.Add(At(btnRevert, 192, 9, 160, 34));
-        bar.Controls.Add(At(lblStatus, 370, 18));
+        bar.Controls.Add(At(btnHistory, 362, 9, 170, 34));
+        bar.Controls.Add(At(lblStatus, 550, 18));
+        btnHistory.Click += (s, e) => DoHistory();
         Controls.Add(body); Controls.Add(bar); body.BringToFront();
         btnSave.Click += (s, e) => DoSave();
         btnRevert.Click += (s, e) => { if (save != null && Box(DarkMessageBoxIcon.Warning, "Throw away every change you've made since opening the file?", "Undo all changes", DarkDialogButton.YesNo) == DialogResult.Yes) Bind(DesSave.Parse(save.Orig)); };
@@ -684,6 +687,72 @@ public class MainForm : DarkForm
     }
 
     // ------------------------------------------------------------------ save
+    // Backups live in the user's app data, so they survive replacing or deleting the program folder. Backups that older versions
+    // made next to the program are still listed.
+    static string BackupDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Soulbrandt Save Editor", "Backups");
+    static string[] BackupDirs => new[] { BackupDir, Path.Combine(AppContext.BaseDirectory, "Backups") };
+
+    // Copy the current file into Backups (dated, and checked), then replace it with outBytes and check that too. Returns the backup's path.
+    string SafeWrite(byte[] outBytes)
+    {
+        Directory.CreateDirectory(BackupDir);
+        string backup; var at = DateTime.Now;
+        do { backup = Path.Combine(BackupDir, $"{Path.GetFileNameWithoutExtension(filePath)}_{at:yyyy-MM-dd_HH-mm-ss}{Path.GetExtension(filePath)}"); at = at.AddSeconds(1); }
+        while (File.Exists(backup));   // two backups in the same second get consecutive stamps
+        File.Copy(filePath, backup, overwrite: false);
+        if (!SHA256.HashData(File.ReadAllBytes(backup)).SequenceEqual(SHA256.HashData(File.ReadAllBytes(filePath)))) throw new IOException("The backup doesn't match the original, so nothing was changed.");
+        string tmp = filePath + ".editor-tmp";
+        File.WriteAllBytes(tmp, outBytes);
+        File.Move(tmp, filePath, overwrite: true);
+        if (!File.ReadAllBytes(filePath).SequenceEqual(outBytes)) throw new IOException("The saved file doesn't match what was written. Restore from: " + backup);
+        return backup;
+    }
+
+    // Backups of this character file, newest first: same file name, and the character inside has the same name.
+    List<BackupVersion> LoadVersions()
+    {
+        var found = new List<BackupVersion>();
+        string stem = Path.GetFileNameWithoutExtension(filePath), ext = Path.GetExtension(filePath);
+        string who = null;
+        try { who = DesSave.Parse(File.ReadAllBytes(filePath)).Name; } catch (Exception) { }
+        foreach (var f in BackupDirs.Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, stem + "_*" + ext)))
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileNameWithoutExtension(f), @"^" + System.Text.RegularExpressions.Regex.Escape(stem) + @"_(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)$");
+            if (!m.Success || !DateTime.TryParseExact(m.Groups[1].Value, "yyyy-MM-dd_HH-mm-ss", null, System.Globalization.DateTimeStyles.None, out var when)) continue;
+            try { var s = DesSave.Parse(File.ReadAllBytes(f)); if (who == null || s.Name == who) found.Add(new BackupVersion(f, when, s)); }
+            catch (Exception) { }   // not a character file: leave it out
+        }
+        return found.OrderByDescending(v => v.When).ToList();
+    }
+
+    void DoHistory()
+    {
+        if (save == null || filePath == null) return;
+        var versions = LoadVersions();
+        if (versions.Count == 0) { Box(DarkMessageBoxIcon.Information, "There are no saved versions of this character yet. The editor keeps a dated copy of the file every time you save.", "Version history"); return; }
+        byte[] now;
+        try { now = File.ReadAllBytes(filePath); }
+        catch (Exception ex) { Box(DarkMessageBoxIcon.Error, "Can't read the character file: " + ex.Message, "Version history"); return; }
+        List<string> Diff(BackupVersion v) { var b = DesSave.Parse(File.ReadAllBytes(v.File)); b.Orig = now; return b.Changes(names.Name); }
+        using var dlg = new HistoryDialog(save.Name, versions, Diff);
+        if (dlg.ShowDialog(this) != DialogResult.OK || dlg.Chosen == null) return;
+        var pick = dlg.Chosen;
+        if (filePath.Contains("Soulbrandt", StringComparison.OrdinalIgnoreCase) && Process.GetProcessesByName("Soulbrandt").Length > 0)
+        { Box(DarkMessageBoxIcon.Error, "Soulbrandt is running. Close the game first, or it can overwrite the file.", "Game is open"); return; }
+        string unsaved = save.Changes(names.Name).Count > 0 ? "\n\nYour unsaved changes in the editor will be lost." : "";
+        if (Box(DarkMessageBoxIcon.Warning, $"Revert {save.Name} to the version from {pick.When:yyyy-MM-dd HH:mm:ss}?\n\nThe file as it is now is backed up first, so you can undo this from Version history.{unsaved}", "Revert to older version", DarkDialogButton.YesNo) != DialogResult.Yes) return;
+        try
+        {
+            var bytes = File.ReadAllBytes(pick.File);
+            DesSave.Parse(bytes);   // must still read as a character file
+            string backup = SafeWrite(bytes);
+            Bind(DesSave.Parse(bytes));
+            lblStatus.Text = $"Reverted to {pick.When:yyyy-MM-dd HH:mm:ss}. Previous file backed up as " + Path.GetFileName(backup);
+            lblStatus.ForeColor = Color.FromArgb(143, 184, 122);
+        }
+        catch (Exception ex) { Box(DarkMessageBoxIcon.Error, "Revert failed: " + ex.Message, "Version history"); }
+    }
+
     void DoSave()
     {
         var changes = save.Changes(names.Name);
@@ -696,7 +765,7 @@ public class MainForm : DarkForm
         try { outBytes = save.Serialize(); DesSave.Parse(outBytes); }
         catch (Exception ex) { Box(DarkMessageBoxIcon.Error, "Can't build the file: " + ex.Message, "Save"); return; }
 
-        string backupDir = Path.Combine(AppContext.BaseDirectory, "Backups");
+        string backupDir = BackupDir;
         string shown = string.Join("\n", changes.Take(8)) + (changes.Count > 8 ? $"\n...and {changes.Count - 8} more" : "");
         var ask = Box(DarkMessageBoxIcon.Warning, 
             $"Overwrite this file?\n{filePath}\n\n{shown}\n\nA dated copy of the current file goes into:\n{backupDir}", "Confirm save", DarkDialogButton.YesNo);
@@ -704,15 +773,7 @@ public class MainForm : DarkForm
 
         try
         {
-            Directory.CreateDirectory(backupDir);
-            string stamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
-            string backup = Path.Combine(backupDir, $"{Path.GetFileNameWithoutExtension(filePath)}_{stamp}{Path.GetExtension(filePath)}");
-            File.Copy(filePath, backup, overwrite: false);
-            if (!SHA256.HashData(File.ReadAllBytes(backup)).SequenceEqual(SHA256.HashData(File.ReadAllBytes(filePath)))) throw new IOException("The backup doesn't match the original, so nothing was changed.");
-            string tmp = filePath + ".editor-tmp";
-            File.WriteAllBytes(tmp, outBytes);
-            File.Move(tmp, filePath, overwrite: true);
-            if (!File.ReadAllBytes(filePath).SequenceEqual(outBytes)) throw new IOException("The saved file doesn't match what was written. Restore from: " + backup);
+            string backup = SafeWrite(outBytes);
             Bind(DesSave.Parse(outBytes));
             lblStatus.Text = "Saved. Backup: " + Path.GetFileName(backup);
             lblStatus.ForeColor = Color.FromArgb(143, 184, 122);
