@@ -139,22 +139,27 @@ public class LevelBtn : Control
     protected override void OnClick(EventArgs e) { if (Available) base.OnClick(e); }
 }
 
-// Upgrade path chips + level buttons for one weapon record. Levels (and paths) that don't exist are greyed out.
+// Infusion/type dropdown + level buttons (two rows, only the levels the weapon has) for one weapon record.
 public class LevelStrip : Panel
 {
-    readonly List<LevelBtn> chips = new();
+    readonly DarkComboBox pathBox = new();
     readonly LevelBtn[] btns = new LevelBtn[11];
     List<int> paths = new();
-    Item item; Names names;
+    Item item; Names names; bool binding;
     public event Action Changed;
 
     public LevelStrip()
     {
-        Height = 56; Width = 400;
+        Height = 90; Width = 200;
+        Controls.Add(pathBox);
+        pathBox.SelectedIndexChanged += (s, e) =>
+        {
+            if (!binding && pathBox.SelectedIndex >= 0 && pathBox.SelectedIndex < paths.Count) SetPath(paths[pathBox.SelectedIndex]);
+        };
         for (int i = 0; i < 11; i++)
         {
             int lv = i;
-            btns[i] = new LevelBtn { Text = "+" + i, Size = new Size(33, 24), Available = false, Font = new Font("Segoe UI", 8.5f) };
+            btns[i] = new LevelBtn { Text = "+" + i, Size = new Size(33, 24), Available = false, Visible = false, Font = new Font("Segoe UI", 8.5f) };
             btns[i].Click += (s, e) => SetLevel(lv);
             Controls.Add(btns[i]);
         }
@@ -171,37 +176,35 @@ public class LevelStrip : Panel
 
     void LayoutAll()
     {
-        int gap = 2, bw = Math.Max(20, (Width - gap * 10) / 11);
-        for (int i = 0; i < 11; i++) { btns[i].Size = new Size(bw, 24); btns[i].Location = new Point(i * (bw + gap), 30); }
-        if (chips.Count > 0)
-        {
-            int cw = Math.Min(86, (Width - gap * (chips.Count - 1)) / chips.Count);
-            for (int i = 0; i < chips.Count; i++) { chips[i].Size = new Size(cw, 24); chips[i].Location = new Point(i * (cw + gap), 0); }
-        }
+        pathBox.SetBounds(0, 0, Width, pathBox.Height);
+        int top = pathBox.Bottom + 4, perRow = 6, gap = 2, bw = Math.Max(20, (Width - gap * (perRow - 1)) / perRow);
+        for (int i = 0; i < 11; i++) btns[i].SetBounds((i % perRow) * (bw + gap), top + (i / perRow) * 26, bw, 24);
+        Height = top + 26 * 2;
     }
 
     public void Bind(Item it, Names n)
     {
-        item = it; names = n;
-        foreach (var c in chips) { Controls.Remove(c); c.Dispose(); }
-        chips.Clear(); paths = new();
+        item = it; names = n; binding = true;
+        pathBox.Items.Clear(); paths = new();
         bool ok = it != null && it.Cat == 0 && names.Table("weapons").ContainsKey(it.Id);
         if (ok)
         {
             uint fam = it.Id / 100;
             paths = names.PathsOf(fam);
             int off = (int)(it.Id % 100), cp = Names.PathOf(off), lv = Names.LevelOf(off);
-            foreach (var p in paths)
-            {
-                int pp = p;
-                var chip = new LevelBtn { Text = names.PathLabel(fam, p), On = p == cp, Available = true, Font = new Font("Segoe UI", 8f) };
-                chip.Click += (s, e) => SetPath(pp);
-                chips.Add(chip); Controls.Add(chip);
-            }
-            for (int i = 0; i < 11; i++) { btns[i].Available = Ok(fam, cp, i); btns[i].On = i == lv; btns[i].Invalidate(); }
+            foreach (var p in paths) pathBox.Items.Add(names.PathLabel(fam, p));
+            pathBox.SelectedIndex = Math.Max(0, paths.IndexOf(cp));
+            pathBox.Enabled = paths.Count > 1;
+            for (int i = 0; i < 11; i++) { btns[i].Available = Ok(fam, cp, i); btns[i].Visible = btns[i].Available; btns[i].On = i == lv; btns[i].Invalidate(); }
         }
-        else for (int i = 0; i < 11; i++) { btns[i].Available = false; btns[i].On = false; btns[i].Invalidate(); }
+        else
+        {
+            pathBox.Enabled = false;
+            for (int i = 0; i < 11; i++) { btns[i].Available = false; btns[i].Visible = false; btns[i].On = false; }
+        }
+        binding = false;
         LayoutAll();
+        pathBox.Invalidate();
     }
 
     void SetLevel(int lv)

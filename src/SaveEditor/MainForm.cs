@@ -74,7 +74,7 @@ public class MainForm : DarkForm
         AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96f, 96f);   // (the mode resets the dimensions, so set them second)
         var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
         float s = DeviceDpi / 96f;
-        int needW = (int)(1710 * s);   // all five columns plus a scrollbar
+        int needW = (int)(1430 * s);   // all five columns plus a scrollbar
         ClientSize = new Size(Math.Min(needW, wa.Width - 20), (int)Math.Min(920 * s, wa.Height - 70));
         if (needW > wa.Width - 20) startMaximized = true;
         MinimumSize = new Size((int)(700 * s), (int)(420 * s));
@@ -175,11 +175,11 @@ public class MainForm : DarkForm
         int top = Px(84), gap = Px(12);
         int dw = cols.Sum(c => Px(c.W)) + gap * (cols.Count + 1);
         int cw = body.ClientSize.Width, extra = Math.Max(0, cw - dw);
-        int h = Math.Max(Px(700), body.ClientSize.Height - top - gap);
+        int h = Math.Max(Px(780), body.ClientSize.Height - top - gap);
         // Lay out at scroll position 0, then put the scroll position back (setting bounds while scrolled drifts the offset).
         var scroll = body.AutoScrollPosition;
         body.AutoScrollPosition = Point.Empty;
-        body.AutoScrollMinSize = new Size(dw, top + Px(700) + gap);
+        body.AutoScrollMinSize = new Size(dw, top + Px(780) + gap);
         int x = gap;
         foreach (var c in cols) { int w = Px(c.W) + (int)(extra * c.Grow); c.P.SetBounds(x, top, w, h); x += w + gap; }
         btnOpen.Left = Math.Max(Math.Max(cw, dw) - btnOpen.Width - gap, Px(300));
@@ -205,17 +205,17 @@ public class MainForm : DarkForm
         btnOpen.Click += (s, e) => { if (ConfirmDiscard()) PromptOpen(); };
 
         // ---- column 1: stats
-        var c1 = Col("CHARACTER", 316, 0);
+        var c1 = Col("CHARACTER", 260, 0);
         c1.Controls.Add(At(new DarkLabel { Text = "Soul Level", AutoSize = true, Font = new Font("Segoe UI", 11f) }, 14, 42));
-        c1.Controls.Add(At(lblLevel, 270, 36));
-        c1.Controls.Add(At(new DarkLabel { Text = "Min", AutoSize = true, ForeColor = Colors.DisabledText }, 180, 76));
-        c1.Controls.Add(At(new DarkLabel { Text = "Current", AutoSize = true, ForeColor = Colors.DisabledText }, 238, 76));
+        c1.Controls.Add(At(lblLevel, 196, 36));
+        c1.Controls.Add(At(new DarkLabel { Text = "Min", AutoSize = true, ForeColor = Colors.DisabledText }, 118, 76));
+        c1.Controls.Add(At(new DarkLabel { Text = "Current", AutoSize = true, ForeColor = Colors.DisabledText }, 170, 76));
         for (int i = 0; i < 8; i++)
         {
             int y = 100 + i * 36;
             c1.Controls.Add(At(new DarkLabel { Text = DesSave.StatNames[i], AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, y + 3));
-            statBase[i] = At(new DarkLabel { AutoSize = true, ForeColor = Colors.DisabledText }, 178, y + 4);
-            stat[i] = At(Num(1, 99, 0), 232, y, 70);
+            statBase[i] = At(new DarkLabel { AutoSize = true, ForeColor = Colors.DisabledText }, 124, y + 4);
+            stat[i] = At(Num(1, 99, 0), 156, y, 90);
             int k = i;
             stat[i].ValueChanged += (s, e) =>
             {
@@ -227,47 +227,46 @@ public class MainForm : DarkForm
             c1.Controls.Add(statBase[i]); c1.Controls.Add(stat[i]);
         }
         c1.Controls.Add(At(new DarkLabel { Text = "Souls held", AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, 410));
-        c1.Controls.Add(At(souls, 190, 406, 112));
+        c1.Controls.Add(At(souls, 146, 406, 100));
         souls.ValueChanged += (s, e) => { if (loading) return; save.Souls = (uint)souls.Value; UpdateStatus(); };
-        c1.Controls.Add(At(new DarkLabel { Text = "CHARACTER TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 452));
-        c1.Controls.Add(At(tendChar, 206, 448, 96));
+        c1.Controls.Add(At(new DarkLabel { Text = "CHAR. TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 452));
+        c1.Controls.Add(At(tendChar, 158, 448, 88));
         tendChar.ValueChanged += (s, e) => { if (loading) return; save.TendChar = (float)tendChar.Value; UpdateStatus(); };
         c1.Controls.Add(At(new DarkLabel { Text = "WORLD TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 494));
         for (int i = 0; i < 6; i++)
         {
             // shown in world order (Nexus, 1-x ... 5-x); the file stores them in a different order, so i is the file slot and the row is its place in this list
             int k = i, y = 520 + Array.IndexOf(new[] { 0, 1, 5, 3, 2, 4 }, i) * 32;
-            tendArea[i] = At(Num(-200, 200, 1), 190, y, 112);
+            tendArea[i] = At(Num(-200, 200, 1), 188, y, 58);
             c1.Controls.Add(At(new DarkLabel { Text = DesSave.TendNames[i], AutoSize = true }, 14, y + 4));
             c1.Controls.Add(tendArea[i]);
             tendArea[i].ValueChanged += (s, e) => { if (loading) return; save.TendAreas[k] = (float)tendArea[k].Value; UpdateStatus(); };
         }
-        c1.Controls.Add(At(new DarkLabel { Text = "Positive = white, negative = black. Slot-to-world names come from the reference editor's offsets.", AutoSize = false, Size = new Size(290, 40), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 716));
+        c1.Controls.Add(At(new DarkLabel { Text = "Positive = white, negative = black.", AutoSize = false, Size = new Size(232, 40), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) }, 14, 716));
 
         // ---- column 2: hands + rings
-        var c2 = Col("WEAPONS AND RINGS", 400, 0.3);
+        var c2 = Col("WEAPONS AND RINGS", 226, 0);
         int yy = 40;
         foreach (var s in HandSlots)
         {
             c2.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy));
-            AddSlotBox(c2, s, 14, yy + 20, 372);
-            var strip = At(new LevelStrip(), 14, yy + 50, 372);
+            AddSlotBox(c2, s, 14, yy + 20, 198);
+            var strip = At(new LevelStrip(), 14, yy + 50, 198);
             slotLevel[s.Index] = strip; c2.Controls.Add(strip);
             int idx = s.Index;
             strip.Changed += () => { RefreshSlotDisplay(idx); RefreshInventory(); UpdateStatus(); };
-            yy += 122;
-            if (s.Index == 1) { }
+            yy += 144;
         }
         foreach (var s in RingSlots)
         {
             c2.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy));
-            AddSlotBox(c2, s, 14, yy + 20, 372);
+            AddSlotBox(c2, s, 14, yy + 20, 198);
             yy += 62;
         }
         c2.Resize += (s, e) => { foreach (Control c in c2.Controls) if (c is SearchBox || c is LevelStrip) c.Width = c2.Width - Px(28); };
 
         // ---- column 3: armor + quick items
-        var c3 = Col("ARMOR AND ITEMS", 262, 0.1);
+        var c3 = Col("ARMOR AND ITEMS", 262, 0);
         yy = 40;
         foreach (var s in ArmorSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy)); AddSlotBox(c3, s, 14, yy + 20, 234); yy += 62; }
         yy += 12;
@@ -301,7 +300,7 @@ public class MainForm : DarkForm
 
         // ---- column 4: spells. A slot-based builder like the Mugen Monkey planner: each spell you pick uses its slots, and the
         //      number of empty dropdowns is the number of slots still free.
-        var c4 = Col("SPELLS AND MIRACLES", 300, 0.4);
+        var c4 = Col("SPELLS AND MIRACLES", 232, 0);
         var gold = Color.FromArgb(214, 178, 100);
         c4.Controls.Add(At(new DarkLabel { Text = "MAGIC", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 40));
         c4.Controls.Add(At(lblMagicFree, 14, 68));
@@ -310,14 +309,15 @@ public class MainForm : DarkForm
         c4.Controls.Add(At(lblMiracleFree, 14, 364));
         c4.Controls.Add(At(miracleHost, 14, 392, 272, 5 * 32));
         c4.Controls.Add(At(new DarkLabel { Text = "LEARNED", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 566));
+        c4.Controls.Add(At(new DarkLabel { Text = "* Currently Memorized", AutoSize = true, ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8f) }, 14, 592));
         spellList.ItemHeight = 26; spellList.Font = new Font("Segoe UI", 10f);
-        c4.Controls.Add(At(spellList, 14, 592, 272, 120));
+        c4.Controls.Add(At(spellList, 14, 612, 272, 120));
         c4.Controls.Add(At(btnSpellRemove, 14, 722, 120, 28));
         c4.Resize += (s, e) =>
         {
             int w = c4.Width, h = c4.Height;
             foreach (var host in new[] { magicHost, miracleHost }) { host.Width = w - Px(28); foreach (Control c in host.Controls) c.Width = host.Width; }
-            spellList.Width = w - Px(28); spellList.Height = Math.Max(Px(60), h - Px(592) - Px(58));
+            spellList.Width = w - Px(28); spellList.Height = Math.Max(Px(60), h - Px(612) - Px(58));
             btnSpellRemove.Top = h - Px(48);
         };
         btnSpellRemove.Click += (s, e) =>
@@ -330,7 +330,7 @@ public class MainForm : DarkForm
         spellList.SelectedIndicesChanged += (s, e) => btnSpellRemove.Enabled = SelectedSpell() != null;
 
         // ---- column 5: inventory (the list takes all the spare height; the add-an-item block sits at the bottom)
-        var c5 = Col("INVENTORY", 330, 0.3);
+        var c5 = Col("INVENTORY", 330, 1);
         invList.ItemHeight = 26; invList.Font = new Font("Segoe UI", 10.5f);
         c5.Controls.Add(At(invList, 12, 36, 306, 408));
         invList.SelectedIndicesChanged += (s, e) => OnInvSelect();
@@ -626,7 +626,7 @@ public class MainForm : DarkForm
         var mem = miracle ? save.MemMiracle : save.MemMagic;
         int total = (int)save.SlotsTotal(miracle), used = save.SlotsUsed(miracle), free = Math.Max(0, total - used);
         int cap = miracle ? DesSave.MemMiracleMax : DesSave.MemMagicMax;
-        lblFree.Text = $"{free} of {total} slot{(total == 1 ? "" : "s")} free   (from {(miracle ? "Faith" : "Intelligence")} {save.Stats[miracle ? 6 : 1]})";
+        lblFree.Text = $"{free} of {total} free   ({(miracle ? "Faith" : "Int")} {save.Stats[miracle ? 6 : 1]})";
         lblFree.ForeColor = free == 0 ? Colors.DisabledText : Colors.LightText;
         foreach (var c in host.Controls.Cast<Control>().ToList()) { host.Controls.Remove(c); c.Dispose(); }
         int rows = mem.Count + Math.Min(free, Math.Max(0, cap - mem.Count));
@@ -682,7 +682,7 @@ public class MainForm : DarkForm
         spellList.Items.Clear(); // A spell is known when its record says learned (3) or when it is memorized: a class's starting spell (Jenna's Soul Arrow)
         // is memorized while its record still says 1.
         shownSpells = save.Spells.Where(s => s.Status == 3 || IsMem(s.Id)).ToList();
-        foreach (var s in shownSpells) spellList.Items.Add(new DarkListItem(SpellName(s.Id) + (IsMem(s.Id) ? "   (memorized)" : "")));
+        foreach (var s in shownSpells) spellList.Items.Add(new DarkListItem(SpellName(s.Id) + (IsMem(s.Id) ? "  *" : "")));
         btnSpellRemove.Enabled = false;
         loading = was;
     }
