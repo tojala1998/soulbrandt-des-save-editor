@@ -102,6 +102,13 @@ namespace DarkUI.Controls
             Invalidate();
         }
 
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            _buffer = null;
+            Invalidate();
+        }
+
         private void PaintCombobox()
         {
             if (_buffer == null)
@@ -118,6 +125,14 @@ namespace DarkUI.Controls
                 if (Focused && TabStop)
                     borderColor = Colors.BlueHighlight;
 
+                // A disabled box (a choice with nothing else to choose) looks inert: dim text, flat dark fill, faint border, no arrow.
+                if (!Enabled)
+                {
+                    textColor = Colors.DisabledText;
+                    borderColor = Colors.DarkBorder;
+                    fillColor = Colors.GreyBackground;
+                }
+
                 using (var b = new SolidBrush(fillColor))
                 {
                     g.FillRectangle(b, rect);
@@ -130,9 +145,10 @@ namespace DarkUI.Controls
                 }
 
                 var icon = ScrollIcons.scrollbar_arrow_hot;
-                g.DrawImageUnscaled(icon,
-                                    rect.Right - icon.Width - (Consts.Padding / 2),
-                                    (rect.Height / 2) - (icon.Height / 2));
+                if (Enabled)
+                    g.DrawImageUnscaled(icon,
+                                        rect.Right - icon.Width - (Consts.Padding / 2),
+                                        (rect.Height / 2) - (icon.Height / 2));
 
                 var text = SelectedItem != null ? SelectedItem.ToString() : Text;
 
