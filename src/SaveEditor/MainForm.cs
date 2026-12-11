@@ -230,7 +230,7 @@ public class MainForm : DarkForm
         c1.Controls.Add(At(souls, 190, 406, 112));
         souls.ValueChanged += (s, e) => { if (loading) return; save.Souls = (uint)souls.Value; UpdateStatus(); };
         c1.Controls.Add(At(new DarkLabel { Text = "CHARACTER TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 452));
-        c1.Controls.Add(At(tendChar, 190, 448, 112));
+        c1.Controls.Add(At(tendChar, 206, 448, 96));
         tendChar.ValueChanged += (s, e) => { if (loading) return; save.TendChar = (float)tendChar.Value; UpdateStatus(); };
         c1.Controls.Add(At(new DarkLabel { Text = "WORLD TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 494));
         for (int i = 0; i < 6; i++)
