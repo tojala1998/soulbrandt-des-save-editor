@@ -94,8 +94,18 @@ public class SearchBox : Control
         foreach (var x in shown) popup.List.Items.Add(new DarkUI.Controls.DarkListItem(x.Text));
         suppress = false;
         if (shown.Count == 0) { Close(); return; }
-        popup.Size = new Size(Math.Max(Width, 260), Math.Min(shown.Count, 12) * 22 + 4);
-        popup.Location = tb.PointToScreen(new Point(0, tb.Height));
+        // Row height follows the display scaling; the list opens below the box, or above it when there isn't room on screen.
+        int rowH = LogicalToDeviceUnits(22); popup.List.ItemHeight = rowH;
+        var wa = Screen.FromControl(this).WorkingArea;
+        var below = tb.PointToScreen(new Point(0, tb.Height)); var above = tb.PointToScreen(Point.Empty);
+        int want = Math.Min(shown.Count, 12) * rowH + 4;
+        int roomBelow = wa.Bottom - below.Y - 4, roomAbove = above.Y - wa.Top - 4;
+        bool flip = want > roomBelow && roomAbove > roomBelow;
+        int h = Math.Max(rowH + 4, Math.Min(want, flip ? roomAbove : roomBelow));
+        h = Math.Max(rowH + 4, (h - 4) / rowH * rowH + 4);   // whole rows only, so the last one is never cut in half
+        int w = Math.Max(Width, LogicalToDeviceUnits(260));
+        popup.Size = new Size(w, h);
+        popup.Location = new Point(Math.Min(below.X, wa.Right - w), flip ? above.Y - h : below.Y);
         if (!popup.Visible) { popup.Show(FindForm()); if (!tb.Focused) tb.Focus(); }
     }
 
