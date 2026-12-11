@@ -9,7 +9,7 @@ Not affiliated with, or endorsed by, Soulbrandt's author, Sony, FromSoftware or 
 ## What it does
 
 - **Load a character at launch.** The file picker opens in Soulbrandt's save folder (the one with the most recently changed character). Pick a `USER.DAT` / `2USER.DAT` etc.; the slot-list file (`04USER.DAT`) is refused.
-- **Safe saving.** *Save...* lists every change and asks you to confirm. It then copies the current file into a `Backups` folder next to the program (`name_YYYY-MM-DD_HH-mm-ss.DAT`), checks the copy, overwrites the file, and re-reads it to verify. It refuses to save while Soulbrandt is running.
+- **Safe saving.** *Save...* lists every change and asks you to confirm. It then copies the current file into a `Backups` folder under `%LOCALAPPDATA%\Soulbrandt Save Editor` (`name_YYYY-MM-DD_HH-mm-ss.DAT`), checks the copy, overwrites the file, and re-reads it to verify. It refuses to save while Soulbrandt is running.
 - **Character:** name, starting class, the eight stats (soul level and the "levels bought" value are kept consistent), souls held, character tendency and the six world tendencies (named by area).
 - **Equipment:** every weapon, ring, armor and quick-item slot, by dropdown or typing. Empty slots use the game's real "No Equipment" items (leaving an armor slot blank makes the character invisible).
 - **Upgrade levels and paths:** per weapon, with unreachable levels greyed out (limits compiled from public wikis, see `data/weapon-max-levels.json`).
