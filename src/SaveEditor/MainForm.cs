@@ -56,8 +56,6 @@ public class MainForm : DarkForm
     Entry addPick;
     readonly DarkListView spellList = new();
     readonly DarkButton btnSpellRemove = new() { Text = "Unlearn" };
-    readonly DarkNumericUpDown spellSlots = Num(0, 10, 0);
-    readonly DarkNumericUpDown miracleSlots = Num(0, 10, 0);
     readonly Panel magicHost = new(), miracleHost = new();
     readonly DarkLabel lblMagicFree = new() { AutoSize = true }, lblMiracleFree = new() { AutoSize = true };
     List<Spell> shownSpells = new();
@@ -210,8 +208,8 @@ public class MainForm : DarkForm
             stat[i].ValueChanged += (s, e) =>
             {
                 if (loading) return;
-                int before = save.Stats[k]; save.Stats[k] = (int)stat[k].Value;
-                if (k == 1 || k == 6) FollowStat(k == 6, before, save.Stats[k]);
+                save.Stats[k] = (int)stat[k].Value;
+                if (k == 1 || k == 6) { SyncSlots(); RefreshSpells(); }
                 UpdateAll();
             };
             c1.Controls.Add(statBase[i]); c1.Controls.Add(stat[i]);
@@ -269,13 +267,9 @@ public class MainForm : DarkForm
         var c4 = Col("SPELLS AND MIRACLES", 300, 0.4);
         var gold = Color.FromArgb(214, 178, 100);
         c4.Controls.Add(At(new DarkLabel { Text = "MAGIC", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 40));
-        c4.Controls.Add(At(new DarkLabel { Text = "Slots", AutoSize = true }, 172, 42));
-        c4.Controls.Add(At(spellSlots, 222, 36, 64));
         c4.Controls.Add(At(lblMagicFree, 14, 68));
         c4.Controls.Add(At(magicHost, 14, 96, 272, 7 * 32));
         c4.Controls.Add(At(new DarkLabel { Text = "MIRACLES", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 336));
-        c4.Controls.Add(At(new DarkLabel { Text = "Slots", AutoSize = true }, 172, 338));
-        c4.Controls.Add(At(miracleSlots, 222, 332, 64));
         c4.Controls.Add(At(lblMiracleFree, 14, 364));
         c4.Controls.Add(At(miracleHost, 14, 392, 272, 5 * 32));
         c4.Controls.Add(At(new DarkLabel { Text = "LEARNED", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 566));
@@ -289,8 +283,6 @@ public class MainForm : DarkForm
             spellList.Width = w - Px(28); spellList.Height = Math.Max(Px(60), h - Px(592) - Px(58));
             btnSpellRemove.Top = h - Px(48);
         };
-        spellSlots.ValueChanged += (s, e) => { if (loading) return; save.SpellSlots = (uint)spellSlots.Value; RefreshSpells(); UpdateStatus(); };
-        miracleSlots.ValueChanged += (s, e) => { if (loading) return; save.MiracleSlots = (uint)miracleSlots.Value; RefreshSpells(); UpdateStatus(); };
         btnSpellRemove.Click += (s, e) =>
         {
             var sp = SelectedSpell(); if (sp == null) return;
@@ -433,7 +425,7 @@ public class MainForm : DarkForm
         souls.Value = Math.Min(m.Souls, 999999999u);
         tendChar.Value = Math.Clamp((decimal)m.TendChar, -200, 200);
         for (int i = 0; i < 6; i++) tendArea[i].Value = Math.Clamp((decimal)m.TendAreas[i], -200, 200);
-        spellSlots.Value = Math.Min(m.SpellSlots, 10u); miracleSlots.Value = Math.Min(m.MiracleSlots, 10u);
+        SyncSlots();
         loading = false;
         RefreshAllSlotDisplays(); RefreshInventory(); RefreshSpells(); UpdateAll();
     }
@@ -560,8 +552,8 @@ public class MainForm : DarkForm
         var mem = miracle ? save.MemMiracle : save.MemMagic;
         int total = (int)save.SlotsTotal(miracle), used = save.SlotsUsed(miracle), free = Math.Max(0, total - used);
         int cap = miracle ? DesSave.MemMiracleMax : DesSave.MemMagicMax;
-        lblFree.Text = used > total ? $"Over by {used - total} (the game may not keep these)" : $"{free} of {total} slot{(total == 1 ? "" : "s")} free";
-        lblFree.ForeColor = used > total ? Color.FromArgb(214, 110, 100) : free == 0 ? Colors.DisabledText : Colors.LightText;
+        lblFree.Text = $"{free} of {total} slot{(total == 1 ? "" : "s")} free   (from {(miracle ? "Faith" : "Intelligence")} {save.Stats[miracle ? 6 : 1]})";
+        lblFree.ForeColor = free == 0 ? Colors.DisabledText : Colors.LightText;
         foreach (var c in host.Controls.Cast<Control>().ToList()) { host.Controls.Remove(c); c.Dispose(); }
         int rows = mem.Count + Math.Min(free, Math.Max(0, cap - mem.Count));
         for (int r = 0; r < rows; r++)
@@ -598,16 +590,14 @@ public class MainForm : DarkForm
         RefreshSpells(); UpdateStatus();
     }
 
-    // Slots follow Intelligence (magic) and Faith (miracles). Applied as a change, so a bonus such as a ring or a hand edit is kept.
-    void FollowStat(bool miracle, int before, int after)
+    // Slot totals come only from Intelligence (magic) and Faith (miracles), as in the game. They are never edited on their own.
+    void SyncSlots()
     {
-        int delta = DesSave.SlotsFromStat(after, miracle) - DesSave.SlotsFromStat(before, miracle);
-        if (delta == 0) return;
-        var box = miracle ? miracleSlots : spellSlots;
-        int now = (int)Math.Clamp((int)box.Value + delta, 0, 10);
-        bool was = loading; loading = true; box.Value = now; loading = was;
-        if (miracle) save.MiracleSlots = (uint)now; else save.SpellSlots = (uint)now;
-        RefreshSpells();
+        save.SpellSlots = (uint)DesSave.SlotsFromStat(save.Stats[1], false);
+        save.MiracleSlots = (uint)DesSave.SlotsFromStat(save.Stats[6], true);
+        // A lower stat can no longer hold everything that is memorized: drop the most recently memorized spells until it fits.
+        while (save.SlotsUsed(false) > save.SpellSlots && save.MemMagic.Count > 0) save.MemMagic.RemoveAt(save.MemMagic.Count - 1);
+        while (save.SlotsUsed(true) > save.MiracleSlots && save.MemMiracle.Count > 0) save.MemMiracle.RemoveAt(save.MemMiracle.Count - 1);
     }
 
     void RefreshSpells()
