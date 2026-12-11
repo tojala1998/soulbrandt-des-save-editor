@@ -235,7 +235,8 @@ public class MainForm : DarkForm
         c1.Controls.Add(At(new DarkLabel { Text = "WORLD TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 494));
         for (int i = 0; i < 6; i++)
         {
-            int k = i, y = 520 + i * 32;
+            // shown in world order (Nexus, 1-x ... 5-x); the file stores them in a different order, so i is the file slot and the row is its place in this list
+            int k = i, y = 520 + Array.IndexOf(new[] { 0, 1, 5, 3, 2, 4 }, i) * 32;
             tendArea[i] = At(Num(-200, 200, 1), 190, y, 112);
             c1.Controls.Add(At(new DarkLabel { Text = DesSave.TendNames[i], AutoSize = true }, 14, y + 4));
             c1.Controls.Add(tendArea[i]);
