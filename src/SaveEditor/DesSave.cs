@@ -23,6 +23,8 @@ public class Spell
     public static readonly string[] StatusNames = { "Unavailable", "Not learned", "Status 2 (unverified)", "Learned" };
     public uint Status = 3, Id, Sort, Misc2;
     public bool IsNew;
+    public bool FromPick;   // learned only because memorizing it needed it; undone if it is not memorized any more when you save
+    public uint OrigStatus; // the status the record had before that
 }
 
 public class DesSave

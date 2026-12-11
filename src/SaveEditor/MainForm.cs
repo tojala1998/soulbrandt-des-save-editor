@@ -66,6 +66,10 @@ public class MainForm : DarkForm
     readonly Panel magicHost = new(), miracleHost = new();
     readonly DarkLabel lblMagicFree = new() { AutoSize = true }, lblMiracleFree = new() { AutoSize = true };
     List<Spell> shownSpells = new();
+    readonly SearchBox learnBox = new();
+    readonly DarkButton btnLearn = new() { Text = "Learn" };
+    readonly DarkLabel lblMemNote = new() { Text = "* Currently Memorized", AutoSize = true, ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8f) };
+    Entry learnPick;
 
     static DarkNumericUpDown Num(decimal min, decimal max, int dec) => new() { Minimum = min, Maximum = max, DecimalPlaces = dec, Width = 80, TextAlign = HorizontalAlignment.Right };
 
@@ -253,6 +257,7 @@ public class MainForm : DarkForm
             foreach (var p in panels) ((DarkSectionPanel)p).ApplyZoom();
             ScaleHostRows();
             LayoutCols();
+            PlaceLevelDiff();
             foreach (var p in panels) OnResizeMethod.Invoke(p, new object[] { EventArgs.Empty });   // each box re-places what it positions itself
             lblZoom.Text = $"Zoom {Math.Round(z * 100)}%     Ctrl +  /  Ctrl -     Ctrl 0 = fit this screen";
             PlaceZoomLabel();
@@ -417,7 +422,7 @@ public class MainForm : DarkForm
         // ---- column 1: stats
         var c1 = Col("CHARACTER", 276, 0);
         c1.Controls.Add(At(new DarkLabel { Text = "Soul Level", AutoSize = true, Font = new Font("Segoe UI", 11f) }, 14, 42));
-        c1.Controls.Add(At(lblLevel, 214, 36));
+        c1.Controls.Add(At(lblLevel, 214, 36)); c1.Controls.Add(At(lblLevelDiff, 120, 42));
         c1.Controls.Add(At(new DarkLabel { Text = "Min", AutoSize = true, ForeColor = Colors.DisabledText }, 156, 76));
         c1.Controls.Add(At(new DarkLabel { Text = "Current", AutoSize = true, ForeColor = Colors.DisabledText }, 198, 76));
         for (int i = 0; i < 8; i++)
@@ -522,16 +527,27 @@ public class MainForm : DarkForm
         c4.Controls.Add(At(new DarkLabel { Text = "MIRACLES", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 336));
         c4.Controls.Add(At(lblMiracleFree, 14, 364));
         c4.Controls.Add(At(miracleHost, 14, 392, 272, 5 * 32));
-        c4.Controls.Add(At(new DarkLabel { Text = "LEARNED", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 566));
-        c4.Controls.Add(At(new DarkLabel { Text = "* Currently Memorized", AutoSize = true, ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8f) }, 14, 592));
+        c4.Controls.Add(At(new DarkLabel { Text = "LEARNED", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 560));
+        c4.Controls.Add(At(lblMemNote, 150, 565));
+        c4.Controls.Add(At(learnBox, 14, 588, 190)); c4.Controls.Add(At(btnLearn, 210, 587, 76, 28));
+        learnBox.Picked += e => learnPick = e;
+        btnLearn.Click += (s, e) =>
+        {
+            if (learnPick == null) { Box(DarkMessageBoxIcon.Information, "Type in the box and pick a spell from the list first.", "Learn a spell"); return; }
+            uint id = (uint)learnPick.Tag;
+            if (!EnsureLearned(id)) return;
+            var sp = save.Spells.First(x => x.Id == id); sp.FromPick = false;   // learned on purpose, so it stays even if it is never memorized
+            RefreshSpells(); UpdateStatus();
+        };
         spellList.ItemHeight = 26; spellList.Font = new Font("Segoe UI", 10f);
-        c4.Controls.Add(At(spellList, 14, 612, 272, 120));
+        c4.Controls.Add(At(spellList, 14, 622, 272, 100));
         c4.Controls.Add(At(btnSpellRemove, 14, 722, 120, 28));
         c4.Resize += (s, e) =>
         {
             int w = c4.Width, h = c4.Height;
             foreach (var host in new[] { magicHost, miracleHost }) { host.Width = w - Px(28); foreach (Control c in host.Controls) c.Width = host.Width; }
-            spellList.Width = w - Px(28); spellList.Height = Math.Max(Px(60), h - Px(612) - Px(58));
+            spellList.Width = w - Px(28); spellList.Height = Math.Max(Px(60), h - Px(622) - Px(58));
+            learnBox.Width = w - Px(28) - Px(86); btnLearn.Left = w - Px(14) - btnLearn.Width; lblMemNote.Left = w - Px(14) - lblMemNote.Width;
             btnSpellRemove.Top = h - Px(48);
         };
         btnSpellRemove.Click += (s, e) =>
@@ -645,7 +661,7 @@ public class MainForm : DarkForm
     // ------------------------------------------------------------------ model <-> UI
     void Bind(DesSave m)
     {
-        loading = true; save = m; SetEnabled(true);
+        loading = true; save = m; loadedLevel = m.Level; SetEnabled(true);
         txtName.Text = m.Name; clsBox.SetDisplay(m.ClassName); lblGender.Text = m.Body == 0 ? "female" : "male";
         lblFile.Text = (current.IsCoop ? "[Co-op]  " : "") + filePath + (current.Files.Count > 1 ? "  +  " + string.Join("  +  ", current.Files.Take(current.Files.Count - 1).Select(Path.GetFileName)) : "") + "   (stage " + m.World + ")";
         // A character that is already below its class minimum (edited earlier) opens with the switch on, so nothing is changed behind your back.
@@ -679,7 +695,23 @@ public class MainForm : DarkForm
         SyncSlots(); RefreshSpells(); UpdateAll();
     }
 
-    void UpdateAll() { lblLevel.Text = save.Level.ToString(); UpdateStatus(); }
+    int loadedLevel;
+    readonly DarkLabel lblLevelDiff = new() { AutoSize = true, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+    void UpdateAll() { lblLevel.Text = save.Level.ToString(); UpdateLevelDiff(); UpdateStatus(); }
+
+    // "+5 levels" in green / "-33 levels" in red: how far the level is from the one the character was loaded (or last saved) at.
+    void UpdateLevelDiff()
+    {
+        int d = save == null ? 0 : save.Level - loadedLevel;
+        lblLevelDiff.Text = d == 0 ? "" : $"{(d > 0 ? "+" : "-")}{Math.Abs(d)} level{(Math.Abs(d) == 1 ? "" : "s")}";
+        lblLevelDiff.ForeColor = d > 0 ? Color.FromArgb(110, 205, 110) : Color.FromArgb(230, 100, 100);
+        PlaceLevelDiff();
+    }
+    void PlaceLevelDiff()
+    {
+        lblLevelDiff.Size = lblLevelDiff.GetPreferredSize(Size.Empty);
+        lblLevelDiff.Location = new Point(lblLevel.Left - lblLevelDiff.Width - Px(10), lblLevel.Top + (lblLevel.Height - lblLevelDiff.Height) / 2);
+    }
 
     void UpdateStatus()
     {
@@ -800,9 +832,9 @@ public class MainForm : DarkForm
     bool EnsureLearned(uint id)
     {
         var sp = save.Spells.FirstOrDefault(x => x.Id == id);
-        if (sp != null) { sp.Status = 3; return true; }
+        if (sp != null) { if (sp.Status != 3 && !sp.FromPick) { sp.FromPick = true; sp.OrigStatus = sp.Status; } sp.Status = 3; return true; }
         if (save.Spells.Count >= DesSave.SpellMax) { Box(DarkMessageBoxIcon.Warning, "The spell list is full.", "Spells"); return false; }
-        save.Spells.Add(new Spell { Id = id, Status = 3, Sort = DesSave.SortKey.TryGetValue(id, out var k) ? k : 99, IsNew = true });
+        save.Spells.Add(new Spell { Id = id, Status = 3, Sort = DesSave.SortKey.TryGetValue(id, out var k) ? k : 99, IsNew = true, FromPick = true });
         return true;
     }
 
@@ -863,6 +895,14 @@ public class MainForm : DarkForm
     void RefreshSpells()
     {
         bool was = loading; loading = true;
+        // A spell that was learned only so it could be memorized goes back as it was once it is no longer memorized.
+        foreach (var gone in save.Spells.Where(x => x.FromPick && !IsMem(x.Id)).ToList())
+        {
+            if (gone.IsNew) save.Spells.Remove(gone); else { gone.Status = gone.OrigStatus; gone.FromPick = false; }
+        }
+        var learnedNow = save.Spells.Where(x => x.Status == 3 || IsMem(x.Id)).Select(x => x.Id).ToHashSet();
+        learnBox.SetEntries(SpellsOf(false).Concat(SpellsOf(true)).Where(i => !learnedNow.Contains(i)).Select(i => new Entry(SpellName(i) + (i >= 2000 ? "   (miracle)" : "   (magic)"), i)));
+        learnPick = null; learnBox.SetDisplay("");
         RebuildBuilder(magicHost, false, lblMagicFree);
         RebuildBuilder(miracleHost, true, lblMiracleFree);
         spellList.Items.Clear(); // A spell is known when its record says learned (3) or when it is memorized: a class's starting spell (Jenna's Soul Arrow)
