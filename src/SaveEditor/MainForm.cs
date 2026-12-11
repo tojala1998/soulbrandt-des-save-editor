@@ -642,9 +642,13 @@ public class MainForm : DarkForm
         sb.Picked += e => PickForSlot(s, e);
     }
 
+    uint SlotCat(int idx) => HandSlots.Concat(RingSlots).Concat(ArmorSlots).Concat(ToolSlots).First(x => x.Index == idx).Cat;
+
     void FillSlotList(Slot s)
     {
-        var list = new List<Entry> { new("(none)", null) };
+        // Weapon and armor slots have "No Equipment" as their empty choice, so no separate "(none)" there.
+        var list = new List<Entry>();
+        if (s.Cat != 0 && s.Cat != 0x10000000) list.Add(new("(none)", null));
         list.AddRange(names.BaseItems(Names.KeyFor(s.Cat)).Where(kv => FitsSlot(s, kv.Key)).Select(kv => new Entry(kv.Value, (s.Cat, kv.Key))));
         slotBox[s.Index].SetEntries(list);
     }
@@ -762,7 +766,7 @@ public class MainForm : DarkForm
     void RefreshSlotDisplay(int idx)
     {
         var it = save.Equip[idx];
-        slotBox[idx].SetDisplay(it == null ? "(none)" : names.Name(it));
+        slotBox[idx].SetDisplay(it == null ? (SlotCat(idx) is 0 or 0x10000000 ? "No Equipment" : "(none)") : names.Name(it));
         if (toolCount.TryGetValue(idx, out var cnt))
         {
             bool was = loading; loading = true;
