@@ -55,7 +55,7 @@ Weapon ids: family = id / 100. Within a family the offset 0 to 10 is the normal 
 | `0x143E8` | learned-list count |
 | `0x143EC` + `0x10·n` | learned records: status, spell id, sort key, 0 |
 
-A record's status is `1` for "not learned" (the first eleven spells every character has) and `3` for learned. The memorized lists are per spell, not per slot. Slot costs are on the wiki, not in the file. Unused learned records are `0, 0xFFFFFFFF, 0xFFFFFFFF, 0`.
+A record's status is `1` for "not learned" (the first eleven spells every character has) and `3` for learned. A spell can be memorized while its record still says `1`: a Royalty character starts with Soul Arrow memorized and its record is `1`. So "known" means status `3` or memorized. The memorized lists are per spell, not per slot. Slot costs are on the wiki, not in the file. Unused learned records are `0, 0xFFFFFFFF, 0xFFFFFFFF, 0`.
 
 Spell ids: magic 1000 to 1021, miracles 2000 to 2011. The sort key is the game's menu grouping (for example Soul Arrow 1, Flame Toss 11, Fire Spray 12, Enchant Weapon 21, Protection 31, Cloak 51, Water Veil 52, Demon's Prank 53).
 

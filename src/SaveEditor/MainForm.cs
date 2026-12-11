@@ -643,7 +643,9 @@ public class MainForm : DarkForm
         bool was = loading; loading = true;
         RebuildBuilder(magicHost, false, lblMagicFree);
         RebuildBuilder(miracleHost, true, lblMiracleFree);
-        spellList.Items.Clear(); shownSpells = save.Spells.Where(s => s.Status == 3).ToList();
+        spellList.Items.Clear(); // A spell is known when its record says learned (3) or when it is memorized: a class's starting spell (Jenna's Soul Arrow)
+        // is memorized while its record still says 1.
+        shownSpells = save.Spells.Where(s => s.Status == 3 || IsMem(s.Id)).ToList();
         foreach (var s in shownSpells) spellList.Items.Add(new DarkListItem(SpellName(s.Id) + (IsMem(s.Id) ? "   (memorized)" : "")));
         btnSpellRemove.Enabled = false;
         loading = was;
