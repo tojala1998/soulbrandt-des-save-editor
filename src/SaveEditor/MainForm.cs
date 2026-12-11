@@ -52,12 +52,13 @@ public class MainForm : DarkForm
     readonly DarkButton btnSave = new() { Text = "Save…", ButtonStyle = DarkButtonStyle.Normal };
     readonly DarkButton btnRevert = new() { Text = "Undo all changes" };
     readonly DarkButton btnHistory = new() { Text = "Version history…" };
-    bool startMaximized;
     readonly DarkButton btnOpen = new() { Text = "Load another character…" };
     readonly DarkLabel lblStatus = new() { AutoSize = true };
+    readonly DarkLabel lblZoom = new() { AutoSize = true, ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) };
     // A scrolling panel that doesn't jump to the focused control whenever the window is resized.
     sealed class BodyPanel : Panel { protected override Point ScrollToControl(Control activeControl) => DisplayRectangle.Location; }
-    readonly Panel body = new BodyPanel { Dock = DockStyle.Fill, AutoScroll = true };
+    readonly Panel body = new BodyPanel();   // the "stage": the whole layout at the current zoom, centred in outer
+    readonly Panel outer = new() { Dock = DockStyle.Fill };
     readonly Panel bar = new() { Dock = DockStyle.Bottom, Height = 52 };
     Entry addPick;
     readonly DarkListView spellList = new();
@@ -74,16 +75,12 @@ public class MainForm : DarkForm
     {
         startChar = start;
         Text = "Soulbrandt Save Editor  -  Demon's Souls";
-        // The layout is designed at 96 dpi and scales with the display; the columns then grow with the window (LayoutCols).
-        AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96f, 96f);   // (the mode resets the dimensions, so set them second)
-        var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
-        float s = 1f;
-        int needW = (int)(1422 * s);   // all five columns plus a scrollbar
-        ClientSize = new Size(Math.Min(needW, wa.Width - 20), (int)Math.Min(938 * s, wa.Height - 70));
-        if (needW > wa.Width - 20) startMaximized = true;
-        MinimumSize = new Size((int)(700 * s), (int)(420 * s));
-        StartPosition = FormStartPosition.CenterScreen;
+        // The layout is drawn once at a fixed design size and scaled as a whole: dragging the window keeps its shape and everything grows or shrinks with it.
+        AutoScaleMode = AutoScaleMode.None;
         Font = new Font("Segoe UI", 9.5f);
+        double z0 = StartZoom();
+        ClientSize = new Size((int)Math.Round(DesignW * z0), (int)Math.Round(DesignH * z0));
+        StartPosition = FormStartPosition.CenterScreen;
         var namesPath = ExistingNamesPath();
         if (namesPath != null) InitNames(namesPath);
         else if (!SetupNames()) Load += (sender, e) => Close();   // first run: make names.json from the user's game folder
@@ -149,9 +146,10 @@ public class MainForm : DarkForm
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        if (startMaximized) WindowState = FormWindowState.Maximized;
         if (names == null) return;
-        LayoutCols();
+        MinimumSize = new Size(Width - ClientSize.Width + (int)(DesignW * MinZoom), Height - ClientSize.Height + (int)(DesignH * MinZoom));
+        SetZoom(Math.Min(ClientSize.Width / (double)DesignW, ClientSize.Height / (double)DesignH), true);
+        ready = true;
         if (startChar == null || !TryOpen(startChar))
             lblFile.Text = "No character loaded. Click  \"Load another character\"  to choose one.";   // stay open instead of closing the whole program
     }
@@ -162,10 +160,207 @@ public class MainForm : DarkForm
         return d.ShowDialog(this);
     }
 
+    // ------------------------------------------------------------------ zoom
+    // The window is one picture drawn at a fixed design size (DesignW x DesignH, in 96-dpi pixels) and scaled as a whole by `zoom`:
+    // dragging any edge keeps the window's shape (WM_SIZING), and every box, font and gap grows or shrinks together.
+    // Ctrl + / Ctrl - change the zoom, Ctrl 0 goes back to the size that suits this screen. The last size is remembered.
+    const int DesignW = 1398, DesignH = 934;
+    const double MinZoom = 0.6;
+    double zoom = 1;
+    bool ready, userZoomed, inZoom, dragging;
+    // While an edge is being dragged, the window shows a stretched picture of itself (instant); the real layout follows on release.
+    sealed class DragOverlay : Control
+    {
+        public Bitmap Bmp;
+        public DragOverlay() { SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque, true); Visible = false; }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (Bmp == null) return;
+            e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+            e.Graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            e.Graphics.DrawImage(Bmp, ClientRectangle);
+        }
+    }
+    readonly DragOverlay overlay = new();
+    readonly Dictionary<Control, (Rectangle B, Font F)> design = new();
+    readonly Dictionary<(string, FontStyle, int), Font> fontCache = new();
+    static readonly System.Reflection.MethodInfo OnResizeMethod = typeof(Control).GetMethod("OnResize", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+
+    static string ZoomFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Soulbrandt Save Editor", "window-zoom.txt");
+    static double? SavedZoom()
+    {
+        try { return double.TryParse(File.ReadAllText(ZoomFile).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z) && z >= MinZoom && z <= 4 ? z : (double?)null; }
+        catch (Exception) { return null; }
+    }
+    static double MaxZoomFor(Rectangle wa, int ncW, int ncH) => Math.Min((wa.Width - ncW) / (double)DesignW, (wa.Height - ncH) / (double)DesignH);
+    Rectangle ScreenArea() => (IsHandleCreated ? Screen.FromControl(this) : Screen.FromPoint(Cursor.Position)).WorkingArea;
+    (int W, int H) Frame() => IsHandleCreated ? (Width - ClientSize.Width, Height - ClientSize.Height) : (16, 47);
+    // The size the display scaling asks for (125% -> 1.25), but never bigger than the screen's work area allows.
+    double AutoZoom() { var f = Frame(); return Math.Clamp(Math.Min(DeviceDpi / 96.0, MaxZoomFor(ScreenArea(), f.W, f.H)), MinZoom, 4); }
+    double StartZoom() { var f = Frame(); var s = SavedZoom(); return s == null ? AutoZoom() : Math.Clamp(Math.Min(s.Value, MaxZoomFor(ScreenArea(), f.W, f.H)), MinZoom, 4); }
+
+    void CaptureDesign()
+    {
+        design.Clear();
+        design[this] = (Rectangle.Empty, Font);
+        void Walk(Control c)
+        {
+            design[c] = (c.Bounds, c.Font);
+            if (c is LevelStrip || c is SearchBox) return;   // these lay out their own insides
+            if (c is Panel) foreach (Control k in c.Controls) Walk(k);
+        }
+        Walk(outer); Walk(bar);
+    }
+
+    Font Scaled(Font f, double k)
+    {
+        float pt = (float)Math.Round(f.SizeInPoints * k, 1);
+        var key = (f.FontFamily.Name, f.Style, (int)Math.Round(pt * 10));
+        if (fontCache.Count > 300) fontCache.Clear();
+        if (!fontCache.TryGetValue(key, out var r)) fontCache[key] = r = new Font(f.FontFamily, pt, f.Style);
+        return r;
+    }
+
+    void SetZoom(double z, bool force = false)
+    {
+        if (design.Count == 0 || inZoom) return;
+        z = Math.Max(MinZoom, Math.Round(z, 3));
+        if (!force && Math.Abs(z - zoom) < 0.002) { LayoutCols(); return; }
+        inZoom = true;
+        SendMessage(Handle, 0x000B, IntPtr.Zero, IntPtr.Zero);   // no repainting until the whole window is rearranged
+        SuspendLayout(); outer.SuspendLayout(); body.SuspendLayout();
+        try
+        {
+            zoom = z; DarkUI.Config.Consts.Zoom = z;
+            DarkUI.Config.Consts.ScrollBarSize = Math.Max(10, Px(15)); DarkUI.Config.Consts.ArrowButtonSize = DarkUI.Config.Consts.ScrollBarSize;
+            DarkUI.Config.Consts.CheckBoxSize = Px(12); DarkUI.Config.Consts.RadioButtonSize = Px(12);
+            DarkUI.Config.Consts.MinimumThumbSize = Px(11); DarkUI.Config.Consts.HeaderHeight = Px(25);
+            double fk = z * 96.0 / DeviceDpi;   // points -> pixels at this zoom
+            var panels = cols.Select(c => c.P).Concat(stacked.Values.Select(s => s.Below)).ToList();
+            var managed = new HashSet<Control>(panels) { body, outer, bar };
+            foreach (var kv in design) kv.Key.Font = Scaled(kv.Value.F, fk);
+            foreach (var kv in design)
+            {
+                var c = kv.Key; if (c == this || managed.Contains(c)) continue;
+                var b = kv.Value.B;
+                if (c.AutoSize) c.SetBounds(Px(b.X), Px(b.Y), 0, 0, BoundsSpecified.Location);   // labels and check boxes size themselves from their text
+                else c.SetBounds(Px(b.X), Px(b.Y), Px(b.Width), Px(b.Height));
+            }
+            bar.Height = Px(52);
+            spellList.ItemHeight = Px(26); invList.ItemHeight = Px(26);
+            foreach (var p in panels) ((DarkSectionPanel)p).ApplyZoom();
+            ScaleHostRows();
+            LayoutCols();
+            foreach (var p in panels) OnResizeMethod.Invoke(p, new object[] { EventArgs.Empty });   // each box re-places what it positions itself
+            lblZoom.Text = $"Zoom {Math.Round(z * 100)}%     Ctrl +  /  Ctrl -     Ctrl 0 = fit this screen";
+            PlaceZoomLabel();
+        }
+        finally
+        {
+            body.ResumeLayout(true); outer.ResumeLayout(true); ResumeLayout(true);
+            SendMessage(Handle, 0x000B, (IntPtr)1, IntPtr.Zero);
+            Invalidate(true);
+            inZoom = false;
+        }
+    }
+
+    // The spell dropdowns are made as needed, so they aren't part of the design snapshot: re-place them here.
+    void ScaleHostRows()
+    {
+        foreach (var host in new[] { magicHost, miracleHost })
+        {
+            int r = 0;
+            foreach (Control c in host.Controls) { c.Font = Font; c.SetBounds(0, r * Px(32), host.Width, c.Height); r++; }
+        }
+    }
+
+    void PlaceZoomLabel() => lblZoom.Location = new Point(bar.Width - lblZoom.Width - Px(16), (bar.Height - lblZoom.Height) / 2);
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if (!ready || WindowState == FormWindowState.Minimized || ClientSize.Width < 100 || ClientSize.Height < 100) return;
+        if (dragging) { overlay.Bounds = new Rectangle(Point.Empty, ClientSize); overlay.Invalidate(); return; }
+        SetZoom(Math.Min(ClientSize.Width / (double)DesignW, ClientSize.Height / (double)DesignH));
+    }
+
+    // While the window is dragged by an edge or corner, hold its shape: the other side follows.
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x0214 && ready && WindowState == FormWindowState.Normal)   // WM_SIZING
+        {
+            var r = System.Runtime.InteropServices.Marshal.PtrToStructure<RECT>(m.LParam);
+            if (!dragging) BeginDrag();
+            int edge = (int)m.WParam, ncW = Width - ClientSize.Width, ncH = Height - ClientSize.Height;
+            double z = edge == 3 || edge == 6 ? (r.Bottom - r.Top - ncH) / (double)DesignH : (r.Right - r.Left - ncW) / (double)DesignW;
+            z = Math.Max(MinZoom, z);
+            int nw = (int)Math.Round(DesignW * z) + ncW, nh = (int)Math.Round(DesignH * z) + ncH;
+            if (edge == 1 || edge == 4 || edge == 7) r.Left = r.Right - nw; else r.Right = r.Left + nw;
+            if (edge == 3 || edge == 4 || edge == 5) r.Top = r.Bottom - nh; else r.Bottom = r.Top + nh;
+            System.Runtime.InteropServices.Marshal.StructureToPtr(r, m.LParam, false);
+            userZoomed = true;
+            m.Result = (IntPtr)1; return;
+        }
+        if (m.Msg == 0x0232 && dragging) { base.WndProc(ref m); EndDrag(); return; }   // WM_EXITSIZEMOVE
+        base.WndProc(ref m);
+    }
+
+    void BeginDrag()
+    {
+        var bmp = new Bitmap(ClientSize.Width, ClientSize.Height);
+        outer.DrawToBitmap(bmp, new Rectangle(outer.Left, outer.Top, outer.Width, outer.Height));
+        var bb = new Bitmap(bar.Width, bar.Height); bar.DrawToBitmap(bb, new Rectangle(0, 0, bar.Width, bar.Height));
+        using (var g = Graphics.FromImage(bmp)) g.DrawImageUnscaled(bb, bar.Left, bar.Top);
+        bb.Dispose();
+        overlay.Bmp?.Dispose(); overlay.Bmp = bmp; dragging = true;
+        overlay.Bounds = new Rectangle(Point.Empty, ClientSize); overlay.Visible = true; overlay.BringToFront();
+    }
+
+    void EndDrag()
+    {
+        dragging = false; overlay.Visible = false; overlay.Bmp?.Dispose(); overlay.Bmp = null;
+        if (ready && WindowState == FormWindowState.Normal) SetZoom(Math.Min(ClientSize.Width / (double)DesignW, ClientSize.Height / (double)DesignH), true);
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (ready && (keyData & Keys.Control) != 0 && (keyData & Keys.Alt) == 0)
+        {
+            var k = keyData & Keys.KeyCode;
+            if (k == Keys.Oemplus || k == Keys.Add) { ChangeZoom(zoom + 0.1); return true; }
+            if (k == Keys.OemMinus || k == Keys.Subtract) { ChangeZoom(zoom - 0.1); return true; }
+            if (k == Keys.D0 || k == Keys.NumPad0) { ChangeZoom(AutoZoom(), true); return true; }
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    void ChangeZoom(double z, bool reset = false)
+    {
+        if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
+        var wa = ScreenArea(); var f = Frame();
+        z = Math.Clamp(z, MinZoom, Math.Max(MinZoom, MaxZoomFor(wa, f.W, f.H)));
+        ClientSize = new Size((int)Math.Round(DesignW * z), (int)Math.Round(DesignH * z));
+        var b = Bounds;
+        if (b.Bottom > wa.Bottom) b.Y = Math.Max(wa.Top, wa.Bottom - b.Height);
+        if (b.Right > wa.Right) b.X = Math.Max(wa.Left, wa.Right - b.Width);
+        if (b.Location != Bounds.Location) Location = b.Location;
+        userZoomed = !reset;
+        if (reset) { try { File.Delete(ZoomFile); } catch (Exception) { } }
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        base.OnFormClosed(e);
+        if (!userZoomed || WindowState != FormWindowState.Normal) return;
+        try { Directory.CreateDirectory(Path.GetDirectoryName(ZoomFile)); File.WriteAllText(ZoomFile, zoom.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)); } catch (Exception) { }
+    }
+
     // ------------------------------------------------------------------ layout
     // Columns are laid out by LayoutCols: design width (at 96 dpi) plus a share of any extra window width.
     readonly List<(DarkSectionPanel P, int W, double Grow)> cols = new();
-    int Px(int v) => v;   // layout is in one set of pixels: the boxes are exactly as big as the controls placed inside them (text still follows the display scaling)
+    int Px(int v) => (int)Math.Round(v * zoom);   // design pixels -> current pixels
     const int ColH = 780;   // every column is this tall (design pixels); nothing stretches below the content
     readonly Dictionary<DarkSectionPanel, (DarkSectionPanel Below, int TopH, int BelowH)> stacked = new();
     // A second box under an existing column's box: the first is TopH tall, the new one BelowH (both fit their content).
@@ -179,23 +374,17 @@ public class MainForm : DarkForm
         var p = new DarkSectionPanel { SectionHeader = header, Location = new Point(12, 84), Size = new Size(w, 770) };
         body.Controls.Add(p); cols.Add((p, w, grow)); return p;
     }
-    // Columns are laid out side by side at their design widths (plus a share of any extra width). If the window is smaller than that,
-    // the panel scrolls.
+    // The columns sit side by side at their design widths (times the zoom); the stage holding them is centred in the window.
     void LayoutCols()
     {
         if (cols.Count == 0 || !IsHandleCreated) return;
-        int top = Px(90), gap = Px(12);
-        int dw = cols.Sum(c => Px(c.W)) + gap * (cols.Count + 1);
-        int cw = body.ClientSize.Width, extra = Math.Max(0, cw - dw);
-        int h = Px(ColH);
-        // Lay out at scroll position 0, then put the scroll position back (setting bounds while scrolled drifts the offset).
-        var scroll = body.AutoScrollPosition;
-        body.AutoScrollPosition = Point.Empty;
-        body.AutoScrollMinSize = new Size(dw, top + Px(ColH) + gap);
+        int top = Px(90), gap = Px(12), h = Px(ColH);
+        int dw = cols.Sum(c => Px(c.W)) + gap * (cols.Count + 1), sh = top + h + gap;
+        body.SetBounds(Math.Max(0, (outer.ClientSize.Width - dw) / 2), Math.Max(0, (outer.ClientSize.Height - sh) / 2), dw, sh);
         int x = gap;
         foreach (var c in cols)
         {
-            int w = Px(c.W) + (int)(extra * c.Grow);
+            int w = Px(c.W);
             if (stacked.TryGetValue(c.P, out var st))
             {
                 int th = Px(st.TopH);
@@ -204,8 +393,7 @@ public class MainForm : DarkForm
             else c.P.SetBounds(x, top, w, h);
             x += w + gap;
         }
-        btnOpen.Left = Math.Max(Math.Max(cw, dw) - btnOpen.Width - gap, Px(300));
-        if (scroll != Point.Empty) body.AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
+        btnOpen.Left = dw - btnOpen.Width - gap;
     }
     static T At<T>(T c, int x, int y, int w = 0, int h = 0) where T : Control { c.Location = new Point(x, y); if (w > 0) c.Width = w; if (h > 0) c.Height = h; return c; }
 
@@ -271,7 +459,7 @@ public class MainForm : DarkForm
         int yy = 40;
         foreach (var s in HandSlots)
         {
-            c2.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy));
+            c2.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy - 3));
             AddSlotBox(c2, s, 14, yy + 20, 198);
             var strip = At(new LevelStrip(), 14, yy + 50, 198);
             slotLevel[s.Index] = strip; c2.Controls.Add(strip);
@@ -283,7 +471,7 @@ public class MainForm : DarkForm
         yy = 40;
         foreach (var s in RingSlots)
         {
-            c2b.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy));
+            c2b.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy - 3));
             AddSlotBox(c2b, s, 14, yy + 20, 198);
             yy += 56;
         }
@@ -296,14 +484,14 @@ public class MainForm : DarkForm
         // ---- column 3: an ARMOR box, and an ITEMS box (the five quick-item slots, each with a count) under it
         var c3 = Col("ARMOR", 262, 0);
         yy = 40;
-        foreach (var s in ArmorSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy)); AddSlotBox(c3, s, 14, yy + 20, 234); yy += 80; }
+        foreach (var s in ArmorSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy - 3)); AddSlotBox(c3, s, 14, yy + 20, 234); yy += 80; }
         c3.Resize += (s, e) => { foreach (Control c in c3.Controls) if (c is SearchBox) c.Width = c3.Width - Px(28); };
         var c3b = StackBelow(c3, "ITEMS", 40 + 3 * 80 + 56, 0);
         yy = 40;
         foreach (var s in ToolSlots)
         {
-            c3b.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy));
-            c3b.Controls.Add(At(new DarkLabel { Text = "Count", AutoSize = true, ForeColor = Colors.DisabledText }, 180, yy));
+            c3b.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy - 3));
+            c3b.Controls.Add(At(new DarkLabel { Text = "Count", AutoSize = true, ForeColor = Colors.DisabledText }, 180, yy - 3));
             AddSlotBox(c3b, s, 14, yy + 20, 156);
             var cnt = At(Num(1, 99, 0), 180, yy + 18, 68); toolCount[s.Index] = cnt; c3b.Controls.Add(cnt);
             int idx = s.Index;
@@ -356,7 +544,7 @@ public class MainForm : DarkForm
         spellList.SelectedIndicesChanged += (s, e) => btnSpellRemove.Enabled = SelectedSpell() != null;
 
         // ---- column 5: inventory (the list takes all the spare height; the add-an-item block sits at the bottom)
-        var c5 = Col("INVENTORY", 330, 1);
+        var c5 = Col("INVENTORY", 330, 0);
         invList.ItemHeight = 26; invList.Font = new Font("Segoe UI", 10.5f); invList.HorizontalScroll = false;
         c5.Controls.Add(At(invList, 12, 36, 306, 408));
         invList.SelectedIndicesChanged += (s, e) => OnInvSelect();
@@ -392,7 +580,6 @@ public class MainForm : DarkForm
             lblNote.Top = h - Px(70); lblNote.Width = w - Px(28);
         };
 
-        body.Resize += (s, e) => LayoutCols();
 
         // ---- bottom bar
         bar.Controls.Add(At(btnSave, 12, 9, 170, 34));
@@ -400,13 +587,16 @@ public class MainForm : DarkForm
         bar.Controls.Add(At(btnHistory, 362, 9, 170, 34));
         bar.Controls.Add(At(lblStatus, 550, 18));
         btnHistory.Click += (s, e) => DoHistory();
-        Controls.Add(body); Controls.Add(bar); body.BringToFront();
+        outer.Controls.Add(body); outer.Resize += (s, e) => LayoutCols(); Controls.Add(outer); Controls.Add(bar); outer.BringToFront();
+        bar.Controls.Add(lblZoom); bar.Resize += (s, e) => PlaceZoomLabel();
         btnSave.Click += (s, e) => DoSave();
         btnRevert.Click += (s, e) => { if (save != null && Box(DarkMessageBoxIcon.Warning, "Throw away every change you've made since opening the file?", "Undo all changes", DarkDialogButton.YesNo) == DialogResult.Yes) Bind(DesSave.Parse(save.Orig)); };
         btnAdd.Enabled = false;
         addSearch.SetDisplay("");
         FillAddList();
         SetEnabled(false);
+        Controls.Add(overlay);
+        CaptureDesign();
     }
 
     void AddSlotBox(Control parent, Slot s, int x, int y, int w)
@@ -420,7 +610,7 @@ public class MainForm : DarkForm
         sb.Picked += e => PickForSlot(s, e);
     }
 
-    void SetEnabled(bool on) { foreach (Control c in body.Controls.Cast<Control>().Concat(bar.Controls.Cast<Control>())) if (c != btnOpen && c != lblFile) c.Enabled = on; }
+    void SetEnabled(bool on) { foreach (Control c in body.Controls.Cast<Control>().Concat(bar.Controls.Cast<Control>())) if (c != btnOpen && c != lblFile && c != lblZoom) c.Enabled = on; }
 
     // ------------------------------------------------------------------ opening
     bool TryOpen(CharacterSave c)

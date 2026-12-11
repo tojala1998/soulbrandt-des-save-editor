@@ -96,7 +96,7 @@ public class SearchBox : Control
         suppress = false;
         if (shown.Count == 0) { Close(); return; }
         // Row height follows the display scaling; the list opens below the box, or above it when there isn't room on screen.
-        int rowH = LogicalToDeviceUnits(22); popup.List.ItemHeight = rowH;
+        int rowH = Consts.Px(22); popup.List.ItemHeight = rowH; popup.List.Font = Font;
         var wa = Screen.FromControl(this).WorkingArea;
         var below = tb.PointToScreen(new Point(0, tb.Height)); var above = tb.PointToScreen(Point.Empty);
         int want = Math.Min(shown.Count, 12) * rowH + 4;
@@ -104,7 +104,7 @@ public class SearchBox : Control
         bool flip = want > roomBelow && roomAbove > roomBelow;
         int h = Math.Max(rowH + 4, Math.Min(want, flip ? roomAbove : roomBelow));
         h = Math.Max(rowH + 4, (h - 4) / rowH * rowH + 4);   // whole rows only, so the last one is never cut in half
-        int w = Math.Max(Width, LogicalToDeviceUnits(260));
+        int w = Math.Max(Width, Consts.Px(260));
         popup.Size = new Size(w, h);
         popup.Location = new Point(Math.Min(below.X, wa.Right - w), flip ? above.Y - h : below.Y);
         if (!popup.Visible)
@@ -166,6 +166,15 @@ public class LevelStrip : Panel
         Resize += (s, e) => LayoutAll();
     }
 
+    // The level buttons are a little smaller than the strip's own text.
+    protected override void OnFontChanged(EventArgs e)
+    {
+        base.OnFontChanged(e);
+        if (btns[0] == null) return;
+        var f = new Font(Font.FontFamily, Font.SizeInPoints * 8.5f / 9.5f);
+        foreach (var b in btns) b.Font = f;
+    }
+
     bool Ok(uint fam, int path, int level)
     {
         if (path > 0 && level < 1) return false;
@@ -177,9 +186,9 @@ public class LevelStrip : Panel
     void LayoutAll()
     {
         pathBox.SetBounds(0, 0, Width, pathBox.Height);
-        int top = pathBox.Bottom + 4, perRow = 6, gap = 2, bw = Math.Max(20, (Width - gap * (perRow - 1)) / perRow);
-        for (int i = 0; i < 11; i++) btns[i].SetBounds((i % perRow) * (bw + gap), top + (i / perRow) * 26, bw, 24);
-        Height = top + 26 * 2;
+        int top = pathBox.Bottom + Consts.Px(4), perRow = 6, gap = Math.Max(1, Consts.Px(2)), bw = Math.Max(Consts.Px(20), (Width - gap * (perRow - 1)) / perRow), rowH = Consts.Px(26);
+        for (int i = 0; i < 11; i++) btns[i].SetBounds((i % perRow) * (bw + gap), top + (i / perRow) * rowH, bw, rowH - Consts.Px(2));
+        Height = top + rowH * 2;
     }
 
     public void Bind(Item it, Names n)

@@ -44,8 +44,10 @@ namespace DarkUI.Controls
                      ControlStyles.ResizeRedraw |
                      ControlStyles.UserPaint, true);
 
-            base.Padding = new Padding(1, 25, 1, 1);
+            base.Padding = new Padding(1, Consts.HeaderHeight, 1, 1);
         }
+
+        public void ApplyZoom() { base.Padding = new Padding(1, Consts.HeaderHeight, 1, 1); Invalidate(); }
 
         #endregion
 
@@ -95,14 +97,14 @@ namespace DarkUI.Controls
 
             using (var b = new SolidBrush(bgColor))
             {
-                var bgRect = new Rectangle(0, 0, rect.Width, 25);
+                var bgRect = new Rectangle(0, 0, rect.Width, Consts.HeaderHeight);
                 g.FillRectangle(b, bgRect);
             }
 
             using (var p = new Pen(darkColor))
             {
                 g.DrawLine(p, rect.Left, 0, rect.Right, 0);
-                g.DrawLine(p, rect.Left, 25 - 1, rect.Right, 25 - 1);
+                g.DrawLine(p, rect.Left, Consts.HeaderHeight - 1, rect.Right, Consts.HeaderHeight - 1);
             }
 
             using (var p = new Pen(lightColor))
@@ -114,7 +116,7 @@ namespace DarkUI.Controls
 
             using (var b = new SolidBrush(Colors.LightText))
             {
-                var textRect = new Rectangle(xOffset, 0, rect.Width - 4 - xOffset, 25);
+                var textRect = new Rectangle(xOffset, 0, rect.Width - 4 - xOffset, Consts.HeaderHeight);
 
                 var format = new StringFormat
                 {
