@@ -43,6 +43,11 @@ public class MainForm : DarkForm
     readonly DarkNumericUpDown tendChar = Num(-200, 200, 1);
     readonly DarkNumericUpDown[] tendArea = new DarkNumericUpDown[7];
     readonly Dictionary<int, SearchBox> slotBox = new();
+    // The most arrows or bolts one stack holds. No source states it (the wikis do not list a limit and the game's parameter table is not on this PC): 99 is the same
+    // limit the quick items have, and it is a single number to change here once it is known.
+    public const int AmmoMax = 99;
+    readonly Dictionary<int, DarkNumericUpDown> ammoCount = new();   // the stack size of the ammo in the arrow and bolt slots
+    static bool IsAmmo(Item it) => it != null && it.Cat == 0 && (it.Id / 10000 == 16 || it.Id / 10000 == 17);
     readonly Dictionary<int, DarkNumericUpDown> toolCount = new();   // the stack size of the item in each quick-item slot
     readonly Dictionary<int, LevelStrip> slotLevel = new();
     readonly DarkListView invList = new();
@@ -536,10 +541,19 @@ public class MainForm : DarkForm
         foreach (var s in AmmoSlots)
         {
             c4b.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy - 3));
-            AddSlotBox(c4b, s, 14, yy + 20, 198);
+            AddSlotBox(c4b, s, 14, yy + 20, 148);
+            var ac = At(Num(1, AmmoMax, 0), 168, yy + 18, 46); ammoCount[s.Index] = ac; c4b.Controls.Add(ac);
+            int aidx = s.Index;
+            ac.ValueChanged += (a, b) =>
+            {
+                if (loading) return;
+                var it = save.Equip[aidx]; if (!IsAmmo(it)) return;
+                it.Count = (uint)Math.Clamp(ac.Value, 1, AmmoMax);
+                RefreshAllSlotDisplays(); RefreshInventory(keepSel: true); UpdateStatus();
+            };
             yy += 56;
         }
-        c4b.Resize += (s, e) => { foreach (Control c in c4b.Controls) if (c is SearchBox) c.Width = c4b.Width - Px(28); };
+        c4b.Resize += (s, e) => { foreach (Control c in c4b.Controls) if (c is SearchBox) c.Width = c4b.Width - Px(28) - Px(54); foreach (var c in ammoCount.Values) c.Left = c4b.Width - Px(14) - c.Width; };
         var gold = Color.FromArgb(214, 178, 100);
         c4.Controls.Add(At(new DarkLabel { Text = "MAGIC", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 34));
         c4.Controls.Add(At(lblMagicFree, 82, 38));
@@ -597,7 +611,7 @@ public class MainForm : DarkForm
         invList.SelectedIndicesChanged += (s, e) => OnInvSelect();
         var lblStack = At(new DarkLabel { Text = "Stack", AutoSize = true }, 14, 458); c5.Controls.Add(lblStack);
         c5.Controls.Add(At(invCount, 60, 454, 70));
-        invCount.ValueChanged += (s, e) => { if (loading) return; var it = SelectedItem(); if (it != null) { it.Count = (uint)invCount.Value; RefreshInventory(keepSel: true); UpdateStatus(); } };
+        invCount.ValueChanged += (s, e) => { if (loading) return; var it = SelectedItem(); if (it != null) { it.Count = (uint)invCount.Value; RefreshAllSlotDisplays(); RefreshInventory(keepSel: true); UpdateStatus(); } };
         c5.Controls.Add(At(btnRemove, 210, 452, 108, 28));
         btnRemove.Click += (s, e) => { var it = SelectedItem(); if (it != null && !save.Equip.Contains(it)) { save.Items.Remove(it); RefreshInventory(); UpdateStatus(); } };
         c5.Controls.Add(At(invLevel, 12, 484, 306));
@@ -798,6 +812,13 @@ public class MainForm : DarkForm
     {
         var it = save.Equip[idx];
         slotBox[idx].SetDisplay(it == null || IsNoEquipment(it) ? "(none)" : names.Name(it));
+        if (ammoCount.TryGetValue(idx, out var ac))
+        {
+            bool was = loading; loading = true;
+            bool ammo = IsAmmo(it);
+            ac.Enabled = ammo; ac.Value = ammo ? Math.Clamp(it.Count, 1, AmmoMax) : 1;
+            loading = was;
+        }
         if (toolCount.TryGetValue(idx, out var cnt))
         {
             bool was = loading; loading = true;
@@ -848,7 +869,7 @@ public class MainForm : DarkForm
         {
             string cat = DesSave.Cats.Where(c => c.Code == it.Cat).Select(c => c.Label).DefaultIfEmpty("Other").First();
             bool eq = save.Equip.Contains(it);
-            invList.Items.Add(new DarkListItem($"{names.Name(it)}{(it.Cat == 0x40000000 ? "  x" + it.Count : "")}   [{cat}]") { TextColor = eq ? Color.FromArgb(226, 190, 110) : Colors.LightText });
+            invList.Items.Add(new DarkListItem($"{names.Name(it)}{(it.Cat == 0x40000000 || IsAmmo(it) ? "  x" + it.Count : "")}   [{cat}]") { TextColor = eq ? Color.FromArgb(226, 190, 110) : Colors.LightText });
         }
         loading = false;
         if (sel != null && shownItems.Contains(sel)) { loading = true; invList.SelectItem(shownItems.IndexOf(sel)); loading = false; }
@@ -862,8 +883,8 @@ public class MainForm : DarkForm
         if (loading && false) return;
         var it = SelectedItem();
         bool was = loading; loading = true;
-        invCount.Enabled = it != null && it.Cat == 0x40000000;
-        invCount.Value = it != null && it.Cat == 0x40000000 ? Math.Clamp(it.Count, 1, 99) : 1;
+        invCount.Enabled = it != null && (it.Cat == 0x40000000 || IsAmmo(it));
+        invCount.Value = it != null && (it.Cat == 0x40000000 || IsAmmo(it)) ? Math.Clamp(it.Count, 1, 99) : 1;
         btnRemove.Enabled = it != null && !save.Equip.Contains(it);
         invLevel.Bind(it != null && it.Cat == 0 && it.Id != NoWeaponId ? it : null, names);
         loading = was;
