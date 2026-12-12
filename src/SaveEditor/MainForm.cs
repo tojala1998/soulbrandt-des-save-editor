@@ -65,9 +65,7 @@ public class MainForm : DarkForm
     readonly Panel outer = new() { Dock = DockStyle.Fill };
     readonly Panel bar = new() { Dock = DockStyle.Bottom, Height = 52 };
     Entry addPick;
-    readonly DarkListView spellList = new();
-    readonly DarkContextMenu spellMenu = new();
-    bool spellMenuHit;   // the last right-click landed on a spell
+    readonly SpellListView spellList = new();
     readonly Panel magicHost = new(), miracleHost = new();
     readonly DarkLabel lblMagicFree = new() { AutoSize = true }, lblMiracleFree = new() { AutoSize = true };
     List<Spell> shownSpells = new();
@@ -571,14 +569,10 @@ public class MainForm : DarkForm
             learnBox.Width = w - Px(28) - Px(86); btnLearn.Left = w - Px(14) - btnLearn.Width; lblMemNote.Left = w - Px(14) - lblMemNote.Width;
             LayoutSpells();
         };
-        var unlearn = new ToolStripMenuItem("Unlearn");
-        spellMenu.Items.Add(unlearn);
-        spellList.ContextMenuStrip = spellMenu;
-        spellList.MouseDown += (s, e) => spellMenuHit = e.Button == MouseButtons.Right && (e.Y + spellList.Viewport.Top) / spellList.ItemHeight is int row && row >= 0 && row < spellList.Items.Count;
-        spellMenu.Opening += (s, e) => { if (!spellMenuHit || SelectedSpell() == null) e.Cancel = true; };
-        unlearn.Click += (s, e) =>
+        spellList.RemoveClicked += row =>
         {
-            var sp = SelectedSpell(); if (sp == null) return;
+            if (save == null || row >= shownSpells.Count) return;
+            var sp = shownSpells[row];
             save.MemMagic.Remove(sp.Id); save.MemMiracle.Remove(sp.Id); loadedKnown.Remove(sp.Id);   // unlearning on purpose: it is no longer protected
             if (sp.IsNew) save.Spells.Remove(sp); else sp.Status = 1;   // a record the game already had stays, as "not learned"
             RefreshSpells(); UpdateStatus();
@@ -586,7 +580,7 @@ public class MainForm : DarkForm
         // Double-click a learned spell: memorize it in the first free slot, if the slots have room for it.
         spellList.DoubleClick += (s, e) =>
         {
-            var sp = SelectedSpell(); if (sp == null || save == null || IsMem(sp.Id)) return;
+            var sp = SelectedSpell(); if (sp == null || save == null || IsMem(sp.Id) || spellList.LastDownWasX) return;
             bool miracle = sp.Id >= 2000;
             var mem = miracle ? save.MemMiracle : save.MemMagic;
             int free = (int)save.SlotsTotal(miracle) - save.SlotsUsed(miracle);

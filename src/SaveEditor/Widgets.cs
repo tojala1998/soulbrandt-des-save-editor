@@ -235,3 +235,45 @@ public class LevelStrip : Panel
         item.Id = id; Bind(item, names); Changed?.Invoke();
     }
 }
+
+// The Learned list: each row ends in a small x that takes the spell out of the learned list.
+public class SpellListView : DarkListView
+{
+    public event Action<int> RemoveClicked;
+    int hot = -1;
+    public bool LastDownWasX { get; private set; }
+
+    bool InX(int x, int y, out int row)
+    {
+        row = (y + Viewport.Top) / ItemHeight;
+        return row >= 0 && row < Items.Count && x + Viewport.Left >= Viewport.Right - ItemHeight;
+    }
+
+    protected override void PaintContent(Graphics g)
+    {
+        base.PaintContent(g);
+        using var f = new Font("Segoe UI", ItemHeight * 0.42f, FontStyle.Bold, GraphicsUnit.Pixel);
+        var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        for (int i = 0; i < Items.Count; i++)
+        {
+            using var br = new SolidBrush(i == hot ? Color.FromArgb(230, 90, 80) : Color.FromArgb(130, 130, 130));
+            g.DrawString("✕", f, br, new RectangleF(Viewport.Right - ItemHeight, i * ItemHeight, ItemHeight, ItemHeight), sf);
+        }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int h = InX(e.X, e.Y, out int row) ? row : -1;
+        if (h != hot) { hot = h; Invalidate(); }
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (hot != -1) { hot = -1; Invalidate(); } }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        LastDownWasX = e.Button == MouseButtons.Left && InX(e.X, e.Y, out _);
+        if (LastDownWasX) { InX(e.X, e.Y, out int row); RemoveClicked?.Invoke(row); return; }
+        base.OnMouseDown(e);
+    }
+}
