@@ -13,7 +13,6 @@
   <ItemGroup>
     <None Include="..\..\names.json" Link="names.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\names.json')" />
     <None Include="..\..\data\weapon-max-levels.json" Link="weapon-max-levels.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\data\durability.json" Link="durability.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\DarkUI\DarkUI.csproj" />
   </ItemGroup>
 </Project>

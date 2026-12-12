@@ -98,9 +98,12 @@ public class MainForm : DarkForm
         else if (!SetupNames()) Load += (sender, e) => Close();   // first run: make names.json from the user's game folder
     }
 
+    string hintGame;   // where the names were just read from, if this run made them
+
     void InitNames(string namesPath)
     {
         names = Names.Load(namesPath);
+        DurabilityBuilder.EnsureTable(hintGame);   // the most durability each piece of gear can have: made once from the same game, like the names
         names.LoadMaxLevels(Path.Combine(AppContext.BaseDirectory, "weapon-max-levels.json"));
         DesSave.SpellNamer = id => names.Table("spells").TryGetValue(id, out var n) ? n : "Spell " + id;
         BuildUi();
@@ -146,6 +149,7 @@ public class MainForm : DarkForm
         try
         {
             var tables = NamesBuilder.Read(found.File);
+            hintGame = found.File;
             var outPath = NamesPathToWrite();
             NamesBuilder.Write(tables, outPath);
             InitNames(outPath);

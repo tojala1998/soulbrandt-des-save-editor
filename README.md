@@ -37,6 +37,8 @@ It reads the item text from `PS3_GAME\USRDIR\msg\...\item.msgbnd` (plain or `.dc
 
 `tools/extract_names.py` makes the same file from the command line, if you prefer.
 
+The same way, the editor makes `durability.json` (the most durability each weapon and armor piece can have, so gear you add starts at the right value) from the `param` tables of the same game folder. It does this silently, from the folder Soulbrandt's log names or the one you picked, and it is not included here either. Without it the editor still works; added gear just keeps whatever durability it was given.
+
 ## Build and run
 
 ```powershell

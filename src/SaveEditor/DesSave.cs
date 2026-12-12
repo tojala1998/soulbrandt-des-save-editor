@@ -198,19 +198,24 @@ public class DesSave
     public string ClassName => Cls < Classes.Length ? Classes[Cls].Name : "Unknown class";
     public bool IsEquipped(Item it) => it.OldIndex >= 0 && EquipPtr.Contains((uint)it.OldIndex);
 
-    // Maximum durability of every weapon and armor row, read from the game's parameter tables (data/durability.json, made by tools/extract_durability.py).
+    // Maximum durability of every weapon and armor row, from durability.json (made from the user's own game by DurabilityBuilder, like names.json).
     // A durability is stored as a whole number and tenths (Dur[0] and Dur[1]); a new item starts at its maximum.
-    static Dictionary<uint, uint> maxDurWeapon, maxDurArmor;
+    static Dictionary<uint, uint> maxDurWeapon = new(), maxDurArmor = new();
+    static bool durTried;
+    public static void ResetDurability() => durTried = false;
     public static uint MaxDurability(uint cat, uint id)
     {
-        if (maxDurWeapon == null)
+        if (!durTried)
         {
-            maxDurWeapon = new(); maxDurArmor = new();
+            durTried = true; maxDurWeapon = new(); maxDurArmor = new();
             try
             {
-                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "durability.json")));
-                foreach (var p in doc.RootElement.GetProperty("weapon").EnumerateObject()) maxDurWeapon[uint.Parse(p.Name)] = p.Value.GetUInt32();
-                foreach (var p in doc.RootElement.GetProperty("armor").EnumerateObject()) maxDurArmor[uint.Parse(p.Name)] = p.Value.GetUInt32();
+                if (DurabilityBuilder.ExistingPath() is string path)
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+                    foreach (var p in doc.RootElement.GetProperty("weapon").EnumerateObject()) maxDurWeapon[uint.Parse(p.Name)] = p.Value.GetUInt32();
+                    foreach (var p in doc.RootElement.GetProperty("armor").EnumerateObject()) maxDurArmor[uint.Parse(p.Name)] = p.Value.GetUInt32();
+                }
             }
             catch (Exception) { }   // no table: items keep whatever durability they have
         }
