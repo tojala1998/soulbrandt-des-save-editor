@@ -66,7 +66,8 @@ public class MainForm : DarkForm
     readonly Panel bar = new() { Dock = DockStyle.Bottom, Height = 52 };
     Entry addPick;
     readonly DarkListView spellList = new();
-    readonly DarkButton btnSpellRemove = new() { Text = "Unlearn" };
+    readonly DarkContextMenu spellMenu = new();
+    bool spellMenuHit;   // the last right-click landed on a spell
     readonly Panel magicHost = new(), miracleHost = new();
     readonly DarkLabel lblMagicFree = new() { AutoSize = true }, lblMiracleFree = new() { AutoSize = true };
     List<Spell> shownSpells = new();
@@ -562,7 +563,6 @@ public class MainForm : DarkForm
         };
         spellList.ItemHeight = 26; spellList.Font = new Font("Segoe UI", 10f);
         c4.Controls.Add(At(spellList, 14, 510, 272, 62));
-        c4.Controls.Add(At(btnSpellRemove, 14, 572, 120, 28));
         c4.Resize += (s, e) =>
         {
             int w = c4.Width, h = c4.Height;
@@ -571,14 +571,18 @@ public class MainForm : DarkForm
             learnBox.Width = w - Px(28) - Px(86); btnLearn.Left = w - Px(14) - btnLearn.Width; lblMemNote.Left = w - Px(14) - lblMemNote.Width;
             LayoutSpells();
         };
-        btnSpellRemove.Click += (s, e) =>
+        var unlearn = new ToolStripMenuItem("Unlearn");
+        spellMenu.Items.Add(unlearn);
+        spellList.ContextMenuStrip = spellMenu;
+        spellList.MouseDown += (s, e) => spellMenuHit = e.Button == MouseButtons.Right && (e.Y + spellList.Viewport.Top) / spellList.ItemHeight is int row && row >= 0 && row < spellList.Items.Count;
+        spellMenu.Opening += (s, e) => { if (!spellMenuHit || SelectedSpell() == null) e.Cancel = true; };
+        unlearn.Click += (s, e) =>
         {
             var sp = SelectedSpell(); if (sp == null) return;
             save.MemMagic.Remove(sp.Id); save.MemMiracle.Remove(sp.Id); loadedKnown.Remove(sp.Id);   // unlearning on purpose: it is no longer protected
             if (sp.IsNew) save.Spells.Remove(sp); else sp.Status = 1;   // a record the game already had stays, as "not learned"
             RefreshSpells(); UpdateStatus();
         };
-        spellList.SelectedIndicesChanged += (s, e) => btnSpellRemove.Enabled = SelectedSpell() != null;
         // Double-click a learned spell: memorize it in the first free slot, if the slots have room for it.
         spellList.DoubleClick += (s, e) =>
         {
@@ -981,8 +985,7 @@ public class MainForm : DarkForm
         y += 26 + rr * SpellRow + 8;
         lblLearnedTitle.Top = Px(y); lblMemNote.Top = Px(y + 5); learnBox.Top = Px(y + 26); btnLearn.Top = Px(y + 25);
         spellList.Top = Px(y + 60);
-        spellList.Height = Math.Max(Px(60), spellPanel.Height - spellList.Top - Px(58));
-        btnSpellRemove.Top = spellPanel.Height - Px(44);
+        spellList.Height = Math.Max(Px(60), spellPanel.Height - spellList.Top - Px(14));
     }
 
     void RefreshSpells()
@@ -1004,7 +1007,6 @@ public class MainForm : DarkForm
         // is memorized while its record still says 1.
         shownSpells = save.Spells.Where(s => s.Status == 3 || IsMem(s.Id)).ToList();
         foreach (var s in shownSpells) spellList.Items.Add(new DarkListItem(SpellName(s.Id) + (IsMem(s.Id) ? "  *" : "")));
-        btnSpellRemove.Enabled = false;
         LayoutSpells();
         loading = was;
     }
