@@ -12,6 +12,7 @@ public class MainForm : DarkForm
     // ---- editable equipment slots (index into the file's 17 equipped-item slots). Layout follows the in-game screen.
     record Slot(int Index, string Label, uint Cat);
     static readonly Slot[] HandSlots = { new(1, "Rt Hand 1", 0), new(0, "Lt Hand 1", 0), new(2, "Rt Hand 2", 0), new(3, "Lt Hand 2", 0) };
+    static readonly Slot[] AmmoSlots = { new(4, "Arrows", 0), new(5, "Bolts", 0) };
     static readonly Slot[] RingSlots = { new(11, "Ring 1", 0x20000000), new(12, "Ring 2", 0x20000000) };
     static readonly Slot[] ArmorSlots = { new(6, "Head", 0x10000000), new(7, "Chest", 0x10000000), new(8, "Hands", 0x10000000), new(9, "Legs", 0x10000000) };
     static readonly Slot[] ToolSlots = { new(13, "Item 1", 0x40000000), new(14, "Item 2", 0x40000000), new(15, "Item 3", 0x40000000), new(16, "Item 4", 0x40000000), new(17, "Item 5", 0x40000000) };
@@ -38,7 +39,7 @@ public class MainForm : DarkForm
     readonly DarkNumericUpDown souls = Num(0, 999999999, 0);
     readonly DarkNumericUpDown soulMem = Num(-9000000000m, 4294967295m, 0);   // read-only: what soul memory would be at the current level
     readonly ToolTip tips = new() { InitialDelay = 400, AutoPopDelay = 12000 };
-    long loadedMem;
+    long loadedMem, loadedSouls;
     readonly DarkNumericUpDown tendChar = Num(-200, 200, 1);
     readonly DarkNumericUpDown[] tendArea = new DarkNumericUpDown[7];
     readonly Dictionary<int, SearchBox> slotBox = new();
@@ -369,6 +370,9 @@ public class MainForm : DarkForm
     // Columns are laid out by LayoutCols: design width (at 96 dpi) plus a share of any extra window width.
     readonly List<(DarkSectionPanel P, int W, double Grow)> cols = new();
     int Px(int v) => (int)Math.Round(v * zoom);   // design pixels -> current pixels
+    DarkSectionPanel spellPanel;
+    DarkLabel lblMiracleTitle, lblLearnedTitle;
+    const int SpellRow = 29;   // one memorized-spell dropdown and its gap, in design pixels
     const int ColH = 780;   // every column is this tall (design pixels); nothing stretches below the content
     readonly Dictionary<DarkSectionPanel, (DarkSectionPanel Below, int TopH, int BelowH)> stacked = new();
     // A second box under an existing column's box: the first is TopH tall, the new one BelowH (both fit their content).
@@ -446,11 +450,11 @@ public class MainForm : DarkForm
         }
         c1.Controls.Add(At(new DarkLabel { Text = "Souls held", AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, 410));
         c1.Controls.Add(At(souls, 172, 406, 90));
-        souls.ValueChanged += (s, e) => { if (loading) return; save.Souls = (uint)souls.Value; UpdateStatus(); };
+        souls.ValueChanged += (s, e) => { if (loading) return; save.Souls = (uint)souls.Value; save.SoulMem = (uint)Math.Clamp(loadedMem + ((long)save.Souls - loadedSouls), 0L, (long)uint.MaxValue); UpdateSoulMem(); UpdateStatus(); };
         c1.Controls.Add(At(new DarkLabel { Text = "Soul memory (est.)", AutoSize = true, Font = new Font("Segoe UI", 10.5f) }, 14, 446));
         c1.Controls.Add(At(soulMem, 160, 442, 106));
         soulMem.Enabled = false; soulMem.ThousandsSeparator = true;
-        tips.SetToolTip(soulMem, "An estimate, for reference only: the loaded soul memory plus (or minus) the souls the level changes cost. Nobody has confirmed the game counts levels this way, and the editor does not change soul memory in the save.");
+        tips.SetToolTip(soulMem, "Soul memory as it will be: the loaded value, plus or minus the souls you add or take away above (that part is written to the save), plus or minus the souls the level changes cost (an estimate only: nobody has confirmed the game counts levels this way, so that part is not written).");
         c1.Controls.Add(At(new DarkLabel { Text = "CHAR. TENDENCY", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 486));
         c1.Controls.Add(At(tendChar, 192, 482, 70));
         tendChar.ValueChanged += (s, e) => { if (loading) return; save.TendChar = (float)tendChar.Value; UpdateStatus(); };
@@ -527,16 +531,26 @@ public class MainForm : DarkForm
         // ---- column 4: spells. A slot-based builder like the Mugen Monkey planner: each spell you pick uses its slots, and the
         //      number of empty dropdowns is the number of slots still free.
         var c4 = Col("SPELLS AND MIRACLES", 232, 0);
+        spellPanel = c4;
+        var c4b = StackBelow(c4, "AMMO", ColH - 12 - 148, 0);
+        yy = 40;
+        foreach (var s in AmmoSlots)
+        {
+            c4b.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy - 3));
+            AddSlotBox(c4b, s, 14, yy + 20, 198);
+            yy += 56;
+        }
+        c4b.Resize += (s, e) => { foreach (Control c in c4b.Controls) if (c is SearchBox) c.Width = c4b.Width - Px(28); };
         var gold = Color.FromArgb(214, 178, 100);
-        c4.Controls.Add(At(new DarkLabel { Text = "MAGIC", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 40));
-        c4.Controls.Add(At(lblMagicFree, 14, 68));
-        c4.Controls.Add(At(magicHost, 14, 96, 272, 7 * 32));
-        c4.Controls.Add(At(new DarkLabel { Text = "MIRACLES", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 336));
-        c4.Controls.Add(At(lblMiracleFree, 14, 364));
-        c4.Controls.Add(At(miracleHost, 14, 392, 272, 5 * 32));
-        c4.Controls.Add(At(new DarkLabel { Text = "LEARNED", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 560));
-        c4.Controls.Add(At(lblMemNote, 150, 565));
-        c4.Controls.Add(At(learnBox, 14, 588, 190)); c4.Controls.Add(At(btnLearn, 210, 587, 76, 28));
+        c4.Controls.Add(At(new DarkLabel { Text = "MAGIC", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 34));
+        c4.Controls.Add(At(lblMagicFree, 82, 38));
+        c4.Controls.Add(At(magicHost, 14, 62, 272, 7 * SpellRow));
+        c4.Controls.Add(At(lblMiracleTitle = new DarkLabel { Text = "MIRACLES", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 272));
+        c4.Controls.Add(At(lblMiracleFree, 100, 276));
+        c4.Controls.Add(At(miracleHost, 14, 298, 272, 5 * SpellRow));
+        c4.Controls.Add(At(lblLearnedTitle = new DarkLabel { Text = "LEARNED", AutoSize = true, ForeColor = gold, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 14, 450));
+        c4.Controls.Add(At(lblMemNote, 150, 455));
+        c4.Controls.Add(At(learnBox, 14, 476, 190)); c4.Controls.Add(At(btnLearn, 210, 475, 76, 28));
         learnBox.Picked += e => learnPick = e;
         btnLearn.Click += (s, e) =>
         {
@@ -547,15 +561,15 @@ public class MainForm : DarkForm
             RefreshSpells(); UpdateStatus();
         };
         spellList.ItemHeight = 26; spellList.Font = new Font("Segoe UI", 10f);
-        c4.Controls.Add(At(spellList, 14, 622, 272, 100));
-        c4.Controls.Add(At(btnSpellRemove, 14, 722, 120, 28));
+        c4.Controls.Add(At(spellList, 14, 510, 272, 62));
+        c4.Controls.Add(At(btnSpellRemove, 14, 572, 120, 28));
         c4.Resize += (s, e) =>
         {
             int w = c4.Width, h = c4.Height;
             foreach (var host in new[] { magicHost, miracleHost }) { host.Width = w - Px(28); foreach (Control c in host.Controls) c.Width = host.Width; }
-            spellList.Width = w - Px(28); spellList.Height = Math.Max(Px(60), h - Px(622) - Px(58));
+            spellList.Width = w - Px(28);
             learnBox.Width = w - Px(28) - Px(86); btnLearn.Left = w - Px(14) - btnLearn.Width; lblMemNote.Left = w - Px(14) - lblMemNote.Width;
-            btnSpellRemove.Top = h - Px(48);
+            LayoutSpells();
         };
         btnSpellRemove.Click += (s, e) =>
         {
@@ -635,7 +649,15 @@ public class MainForm : DarkForm
     }
 
     // Armor ids start with the piece type: 1 head, 2 chest, 3 hands, 4 legs (5 is hair, which has no slot here). A slot only takes its own type.
-    bool FitsSlot(Slot s, uint id) => s.Cat != 0x10000000 || (id / 100000 == (uint)(s.Index - 5) && FitsGender(id));
+    bool FitsSlot(Slot s, uint id)
+    {
+        if (s.Cat == 0 && s.Index <= 5)
+        {
+            uint kind = id / 10000;   // weapon ids: 16xxxx arrows, 17xxxx bolts
+            return s.Index < 4 ? kind != 16 && kind != 17 : kind == (s.Index == 4 ? 16u : 17u);
+        }
+        return s.Cat != 0x10000000 || (id / 100000 == (uint)(s.Index - 5) && FitsGender(id));
+    }
 
     // Some armor is male-only or female-only (wikidot / demonssouls.com armor-sets pages). The piece number within a set is (id % 100000) / 100.
     // Male only: Shaman's (0, not head), Dark Silver (9), Saint's (12, not head), Ancient King's (11), Venerable Sage's (14).
@@ -713,7 +735,7 @@ public class MainForm : DarkForm
             stat[i].Value = Math.Clamp(m.Stats[i], (int)stat[i].Minimum, 99);
         }
         souls.Value = Math.Min(m.Souls, 999999999u);
-        loadedMem = m.SoulMem; soulMem.Enabled = false;
+        loadedMem = m.SoulMem; loadedSouls = m.Souls; soulMem.Enabled = false;
         tendChar.Value = Math.Clamp((decimal)m.TendChar, -200, 200);
         for (int i = 0; i < 6; i++) tendArea[i].Value = Math.Clamp((decimal)m.TendAreas[i], -200, 200);
         SyncSlots();
@@ -747,7 +769,7 @@ public class MainForm : DarkForm
     // Shows what soul memory would be at this level (loaded value +/- the souls the level change costs). Display only: nothing is written.
     void UpdateSoulMem()
     {
-        long v = Math.Clamp(loadedMem + DesSave.SoulsBetween(loadedLevel, save.Level), (long)soulMem.Minimum, (long)soulMem.Maximum);
+        long v = Math.Clamp(loadedMem + DesSave.SoulsBetween(loadedLevel, save.Level) + ((long)save.Souls - loadedSouls), (long)soulMem.Minimum, (long)soulMem.Maximum);
         bool was = loading; loading = true; soulMem.Value = v; loading = was;
     }
 
@@ -795,7 +817,7 @@ public class MainForm : DarkForm
         Item item = null;
         if (e.Tag == null) // (none)
         {
-            if (s.Cat == 0) item = FindOrAdd(0, NoWeaponId);
+            if (s.Cat == 0 && s.Index < 4) item = FindOrAdd(0, NoWeaponId);   // the ammo slots just stay empty
             else if (NoArmorId.TryGetValue(s.Index, out var na)) item = FindOrAdd(0x10000000, na);
         }
         else { var (cat, id) = ((uint, uint))e.Tag; item = FindOrAdd(cat, id); }
@@ -900,7 +922,7 @@ public class MainForm : DarkForm
         var mem = miracle ? save.MemMiracle : save.MemMagic;
         int total = (int)save.SlotsTotal(miracle), used = save.SlotsUsed(miracle), free = Math.Max(0, total - used);
         int cap = miracle ? DesSave.MemMiracleMax : DesSave.MemMagicMax;
-        lblFree.Text = $"{free} of {total} free   ({(miracle ? "Faith" : "Int")} {save.Stats[miracle ? 6 : 1]})";
+        lblFree.Text = $"{free}/{total} free  ({(miracle ? "Faith" : "Int")} {save.Stats[miracle ? 6 : 1]})";
         lblFree.ForeColor = free == 0 ? Colors.DisabledText : Colors.LightText;
         foreach (var c in host.Controls.Cast<Control>().ToList()) { host.Controls.Remove(c); c.Dispose(); }
         int rows = mem.Count + Math.Min(free, Math.Max(0, cap - mem.Count));
@@ -909,7 +931,7 @@ public class MainForm : DarkForm
             bool filled = r < mem.Count; uint cur = filled ? mem[r] : 0;
             int room = free + (filled ? DesSave.CostOf(cur) : 0);
             var ids = new List<uint?> { null };
-            var cb = new DarkComboBox { Location = new Point(0, r * Px(32)), Width = host.Width, Font = Font };
+            var cb = new DarkComboBox { Location = new Point(0, r * Px(SpellRow)), Width = host.Width, Font = Font };
             host.Controls.Add(cb);   // add first: the control paints its text from the selection once it is in the window
             cb.Items.Add(filled ? "(empty this slot)" : "(choose a spell)");
             if (filled) { cb.Items.Add(SpellLabel(cur)); ids.Add(cur); }
@@ -948,6 +970,21 @@ public class MainForm : DarkForm
         while (save.SlotsUsed(true) > save.MiracleSlots && save.MemMiracle.Count > 0) save.MemMiracle.RemoveAt(save.MemMiracle.Count - 1);
     }
 
+    // The rows under MAGIC and MIRACLES are only as many as the character has slots; what follows moves up to fill the room, so the LEARNED list gets the rest.
+    void LayoutSpells()
+    {
+        if (spellPanel == null || lblMiracleTitle == null) return;
+        int mr = magicHost.Controls.Count, rr = miracleHost.Controls.Count;
+        magicHost.Height = Px(mr * SpellRow);
+        int y = 62 + mr * SpellRow + 6;
+        lblMiracleTitle.Top = Px(y); lblMiracleFree.Top = Px(y + 4); miracleHost.Top = Px(y + 26); miracleHost.Height = Px(rr * SpellRow);
+        y += 26 + rr * SpellRow + 8;
+        lblLearnedTitle.Top = Px(y); lblMemNote.Top = Px(y + 5); learnBox.Top = Px(y + 26); btnLearn.Top = Px(y + 25);
+        spellList.Top = Px(y + 60);
+        spellList.Height = Math.Max(Px(60), spellPanel.Height - spellList.Top - Px(58));
+        btnSpellRemove.Top = spellPanel.Height - Px(44);
+    }
+
     void RefreshSpells()
     {
         bool was = loading; loading = true;
@@ -968,6 +1005,7 @@ public class MainForm : DarkForm
         shownSpells = save.Spells.Where(s => s.Status == 3 || IsMem(s.Id)).ToList();
         foreach (var s in shownSpells) spellList.Items.Add(new DarkListItem(SpellName(s.Id) + (IsMem(s.Id) ? "  *" : "")));
         btnSpellRemove.Enabled = false;
+        LayoutSpells();
         loading = was;
     }
 
