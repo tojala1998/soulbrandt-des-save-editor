@@ -54,7 +54,7 @@ public class MainForm : DarkForm
     readonly DarkNumericUpDown invCount = Num(1, 99, 0);
     readonly DarkButton btnRemove = new() { Text = "Remove" };
     readonly LevelStrip invLevel = new();
-    readonly DarkComboBox addCat = new() { Width = 110 };
+    readonly DarkComboBox addCat = new() { Width = 110, DropDownHeight = 400 };   // tall enough that all four kinds show; the list only takes the room its rows need
     readonly SearchBox addSearch = new();
     readonly DarkNumericUpDown addCount = Num(1, 99, 0);
     readonly DarkButton btnAdd = new() { Text = "Add" };
