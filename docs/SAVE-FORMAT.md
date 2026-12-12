@@ -43,7 +43,7 @@ An empty slot holds a real "No Equipment" item, not a blank: weapon 100300, head
 |---|---|
 | `0x2D4` | record count (mirrored at `0x10360`) |
 | `0x2DC` + `0x20·n` | records, 0x20 bytes each |
-| `0x10364` + `8·n` | durability pair for record *n* |
+| `0x10364` + `8·n` | durability pair for record *n*: the whole number, then tenths (so 349.8 is 349, 8). A weapon or armor piece can hold at most the `durabilityMax` of its row in the game's parameter tables (`equipparamweapon.param`, `equipparamprotector.param`); `data/durability.json` lists them, made by `tools/extract_durability.py`. A pair above that maximum shows in the game as, for example, 999/300 |
 
 Record: `+0` category, `+4` item id, `+8` count, `+0xC` index, `+0x10` u16 misc, `+0x12` u16 index, `+0x14` u32 misc (`0x01000000` for new records). Categories: `0x00000000` weapon, `0x10000000` armor, `0x20000000` ring, `0x40000000` item. Items appear in the order they were picked up; the in-game menu has Rearrange and Auto sort.
 

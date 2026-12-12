@@ -153,6 +153,9 @@ public class DesSave
                 Dur = new[] { U32(bytes, OffDur + (int)idx1 * 8), U32(bytes, OffDur + (int)idx1 * 8 + 4) }
             });
         }
+        // Older versions of this editor added gear with a durability of 999. That is more than the item can hold (the game shows 999/300), so it is brought back to the item's maximum.
+        foreach (var it in m.Items)
+            if ((it.Cat == 0 || it.Cat == 0x10000000) && MaxDurability(it.Cat, it.Id) is uint mx && mx > 0 && it.Dur[0] > mx) { it.Dur[0] = mx; it.Dur[1] = 0; }
         for (int i = 0; i < EquipPtrCount; i++) m.Equip[i] = m.EquipPtr[i] == EmptyPtr ? null : m.Items.FirstOrDefault(x => x.OldIndex == (int)m.EquipPtr[i]);
         m.loadedHpCur = U32(bytes, OffHpCur); m.loadedHpMax = U32(bytes, OffHpMax); m.loadedHpBase = U32(bytes, OffHpBase);
         m.loadedMpCur = U32(bytes, OffMpCur); m.loadedMpMax = U32(bytes, OffMpMax); m.loadedMpBase = U32(bytes, OffMpBase); m.loadedStamina = U32(bytes, OffStamina);
@@ -195,10 +198,30 @@ public class DesSave
     public string ClassName => Cls < Classes.Length ? Classes[Cls].Name : "Unknown class";
     public bool IsEquipped(Item it) => it.OldIndex >= 0 && EquipPtr.Contains((uint)it.OldIndex);
 
+    // Maximum durability of every weapon and armor row, read from the game's parameter tables (data/durability.json, made by tools/extract_durability.py).
+    // A durability is stored as a whole number and tenths (Dur[0] and Dur[1]); a new item starts at its maximum.
+    static Dictionary<uint, uint> maxDurWeapon, maxDurArmor;
+    public static uint MaxDurability(uint cat, uint id)
+    {
+        if (maxDurWeapon == null)
+        {
+            maxDurWeapon = new(); maxDurArmor = new();
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "durability.json")));
+                foreach (var p in doc.RootElement.GetProperty("weapon").EnumerateObject()) maxDurWeapon[uint.Parse(p.Name)] = p.Value.GetUInt32();
+                foreach (var p in doc.RootElement.GetProperty("armor").EnumerateObject()) maxDurArmor[uint.Parse(p.Name)] = p.Value.GetUInt32();
+            }
+            catch (Exception) { }   // no table: items keep whatever durability they have
+        }
+        return (cat == 0 ? maxDurWeapon : cat == 0x10000000 ? maxDurArmor : null)?.GetValueOrDefault(id) ?? 0;
+    }
+
     public static Item NewItem(uint cat, uint id, uint count)
     {
         bool gear = cat == 0 || cat == 0x10000000;
-        return new Item { Cat = cat, Id = id, Count = count, IsNew = true, Dur = gear ? new uint[] { 999, 0 } : new uint[] { 0, 0 } };
+        uint max = gear ? MaxDurability(cat, id) : 0;
+        return new Item { Cat = cat, Id = id, Count = count, IsNew = true, Dur = gear ? new uint[] { max > 0 ? max : 999, 0 } : new uint[] { 0, 0 } };
     }
 
     // ---- max HP, MP and stamina

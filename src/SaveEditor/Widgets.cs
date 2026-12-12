@@ -216,13 +216,19 @@ public class LevelStrip : Panel
         pathBox.Invalidate();
     }
 
+    // An item the editor made is unworn: after an upgrade its durability is the new maximum (an upgrade raises it).
+    void RefillIfNew()
+    {
+        if (item.IsNew && DesSave.MaxDurability(item.Cat, item.Id) is uint mx && mx > 0) { item.Dur[0] = mx; item.Dur[1] = 0; }
+    }
+
     void SetLevel(int lv)
     {
         if (item == null) return;
         uint fam = item.Id / 100; int cp = Names.PathOf((int)(item.Id % 100));
         if (!Ok(fam, cp, lv)) return;
         uint id = Names.IdFor(fam, cp, lv);
-        item.Id = id; Bind(item, names); Changed?.Invoke();
+        item.Id = id; RefillIfNew(); Bind(item, names); Changed?.Invoke();
     }
 
     void SetPath(int p)
@@ -232,7 +238,7 @@ public class LevelStrip : Panel
         uint id = 0;
         foreach (var lv in new[] { curLv, 1, 0 }) { if (Ok(fam, p, lv)) { id = Names.IdFor(fam, p, lv); break; } }
         if (id == 0) return;
-        item.Id = id; Bind(item, names); Changed?.Invoke();
+        item.Id = id; RefillIfNew(); Bind(item, names); Changed?.Invoke();
     }
 }
 
