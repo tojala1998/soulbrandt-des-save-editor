@@ -30,7 +30,7 @@ Soul level = sum of the eight stats − 80. Levels bought = level − the class'
 
 | Offset | Field |
 |---|---|
-| `0x238` | 18 × u32: index of the inventory record equipped in each slot (`0xFFFFFFFF` = none) |
+| `0x238` | 18 × u32: the index field (record `+0xC`) of the inventory record equipped in each slot (`0xFFFFFFFF` = none). Not the record's place in the table: in a played character's table they differ |
 | `0x28C` | 18 × u32: item id of each equipped slot (slot 10 holds the hair id; leave it alone) |
 
 Slots: 0 left hand 1, 1 right hand 1, 2 right hand 2, 3 left hand 2, 4/5 arrows and bolts, 6 head, 7 chest, 8 hands, 9 legs, 11 and 12 rings (12 is inferred), 13 to 17 quick items (the game has five; a co-op sample had an item in slot 17, the ids array holds 18 entries, and the pointer array continues past slot 17 with other fields the editor leaves alone).
@@ -41,8 +41,8 @@ An empty slot holds a real "No Equipment" item, not a blank: weapon 100300, head
 
 | Offset | Field |
 |---|---|
-| `0x2D4` | record count (mirrored at `0x10360`) |
-| `0x2DC` + `0x20·n` | records, 0x20 bytes each |
+| `0x2D4` | record count (mirrored at `0x10360`). Not a prefix length: a table the game wrote has unused records (category `0xFFFFFFFF`) among the used ones and used records after the count, so the editor reads all 2048 places; a PS3 sample also had a count (22) and a mirror (55) that disagree with the 48 used records. On saving, the editor writes the used records one after another, renumbers them, and clears the rest |
+| `0x2DC` + `0x20·n` | records, 0x20 bytes each, 2048 places |
 | `0x10364` + `8·n` | durability pair for record *n*: the whole number, then tenths (so 349.8 is 349, 8). A weapon or armor piece can hold at most the `durabilityMax` of its row in the game's parameter tables (`equipparamweapon.param`, `equipparamprotector.param`); the editor reads them from the user's own game into `durability.json` (see `DurabilityBuilder.cs`); the file is not shipped. A pair above that maximum shows in the game as, for example, 999/300 |
 
 Record: `+0` category, `+4` item id, `+8` count, `+0xC` index, `+0x10` u16 misc, `+0x12` u16 index, `+0x14` u32 misc (`0x01000000` for new records). Categories: `0x00000000` weapon, `0x10000000` armor, `0x20000000` ring, `0x40000000` item. Items appear in the order they were picked up; the in-game menu has Rearrange and Auto sort.

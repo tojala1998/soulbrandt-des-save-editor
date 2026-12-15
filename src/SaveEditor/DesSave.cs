@@ -115,6 +115,8 @@ public class DesSave
         {2010,1},{2006,2},{2011,3},{2002,4},{2004,5},{2003,6},{2008,7},{2007,8},{2009,9},{2000,10},{2001,11},{2005,12}
     };
     byte[] emptyRecord;
+    int oldExtent;        // one past the last record or durability slot the loaded file used (the table can have gaps)
+    Item[] loadedEquip;   // what was equipped when loaded: a slot left alone keeps its bytes
 
     static uint U32(byte[] b, int o) => BinaryPrimitives.ReadUInt32BigEndian(b.AsSpan(o));
     static ushort U16(byte[] b, int o) => BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(o));
@@ -140,23 +142,33 @@ public class DesSave
         for (int i = 0; i < EquipPtrCount; i++) m.EquipPtr[i] = U32(bytes, OffEquipPtr + 4 * i);
         uint n = U32(bytes, OffInvCount);
         if (n > InvMax) throw new InvalidDataException("Inventory count out of range: " + n);
-        for (int i = 0; i < n; i++)
+        // The count is not a prefix length. A table the game wrote can have empty records among the used ones and used records after the
+        // count (a played character's has both), and a record's number for equipment and durability is its index field, not its place.
+        // So every record is read; past the count only ones that look like real items are taken.
+        var live = new HashSet<int>(); int extent = (int)n;
+        for (int i = 0; i < InvMax; i++)
         {
             int o = OffInv + i * 0x20;
+            if (o + 0x20 > OffInvMirror) break;
             uint cat = U32(bytes, o);
             if (cat == 0xFFFFFFFF) continue;
             uint idx1 = U32(bytes, o + 0xC);
+            if (i >= n && !((cat == 0 || cat == 0x10000000 || cat == 0x20000000 || cat == 0x40000000) && U32(bytes, o + 4) != 0 && U32(bytes, o + 8) != 0 && idx1 < InvMax)) continue;
+            live.Add(i);
+            extent = Math.Max(extent, Math.Max(i + 1, (int)Math.Min(idx1 + 1, (uint)InvMax)));
             m.Items.Add(new Item
             {
                 OldIndex = i, Cat = cat, Id = U32(bytes, o + 4), Count = U32(bytes, o + 8), Idx1 = idx1,
                 Misc1 = U16(bytes, o + 0x10), Idx2 = U16(bytes, o + 0x12), Misc2 = U32(bytes, o + 0x14),
-                Dur = new[] { U32(bytes, OffDur + (int)idx1 * 8), U32(bytes, OffDur + (int)idx1 * 8 + 4) }
+                Dur = idx1 < InvMax ? new[] { U32(bytes, OffDur + (int)idx1 * 8), U32(bytes, OffDur + (int)idx1 * 8 + 4) } : new uint[2]
             });
         }
+        m.oldExtent = extent;
         // Older versions of this editor added gear with a durability of 999. That is more than the item can hold (the game shows 999/300), so it is brought back to the item's maximum.
         foreach (var it in m.Items)
             if ((it.Cat == 0 || it.Cat == 0x10000000) && MaxDurability(it.Cat, it.Id) is uint mx && mx > 0 && it.Dur[0] > mx) { it.Dur[0] = mx; it.Dur[1] = 0; }
-        for (int i = 0; i < EquipPtrCount; i++) m.Equip[i] = m.EquipPtr[i] == EmptyPtr ? null : m.Items.FirstOrDefault(x => x.OldIndex == (int)m.EquipPtr[i]);
+        for (int i = 0; i < EquipPtrCount; i++) m.Equip[i] = m.EquipPtr[i] == EmptyPtr ? null : m.Items.FirstOrDefault(x => x.Idx1 == m.EquipPtr[i]);
+        m.loadedEquip = (Item[])m.Equip.Clone();
         m.loadedHpCur = U32(bytes, OffHpCur); m.loadedHpMax = U32(bytes, OffHpMax); m.loadedHpBase = U32(bytes, OffHpBase);
         m.loadedMpCur = U32(bytes, OffMpCur); m.loadedMpMax = U32(bytes, OffMpMax); m.loadedMpBase = U32(bytes, OffMpBase); m.loadedStamina = U32(bytes, OffStamina);
         m.loadedCling = m.HasCling();
@@ -170,8 +182,17 @@ public class DesSave
             int so = OffSpells + i * 16;
             m.Spells.Add(new Spell { Status = U32(bytes, so), Id = U32(bytes, so + 4), Sort = U32(bytes, so + 8), Misc2 = U32(bytes, so + 12) });
         }
-        int er = OffInv + (int)n * 0x20;
-        m.emptyRecord = n < InvMax ? bytes[er..(er + 0x20)] : new byte[0x20];
+        // What an unused record looks like in this file: the one after the last, if that is unused, else the first plain empty one.
+        int er = -1;
+        if (n < InvMax && !live.Contains((int)n)) er = (int)n;
+        else for (int i = 0; i < InvMax && er < 0; i++)
+        {
+            int o = OffInv + i * 0x20;
+            if (o + 0x20 > OffInvMirror) break;
+            if (!live.Contains(i) && U32(bytes, o) == 0xFFFFFFFF && U32(bytes, o + 4) == 0xFFFFFFFF && U32(bytes, o + 0xC) == 0xFFFFFFFF) er = i;
+        }
+        if (er >= 0) m.emptyRecord = bytes[(OffInv + er * 0x20)..(OffInv + er * 0x20 + 0x20)];
+        else { m.emptyRecord = new byte[0x20]; Array.Fill(m.emptyRecord, (byte)0xFF); W32(m.emptyRecord, 8, 0); W32(m.emptyRecord, 0x14, 0); W32(m.emptyRecord, 0x18, 0); W32(m.emptyRecord, 0x1C, 0); }
         return m;
     }
 
@@ -196,7 +217,7 @@ public class DesSave
     }
     public int ClassStart => Cls < Classes.Length ? Classes[Cls].Start : 1;
     public string ClassName => Cls < Classes.Length ? Classes[Cls].Name : "Unknown class";
-    public bool IsEquipped(Item it) => it.OldIndex >= 0 && EquipPtr.Contains((uint)it.OldIndex);
+    public bool IsEquipped(Item it) => it.OldIndex >= 0 && EquipPtr.Contains(it.Idx1);
 
     // Maximum durability of every weapon and armor row, from durability.json (made from the user's own game by DurabilityBuilder, like names.json).
     // A durability is stored as a whole number and tenths (Dur[0] and Dur[1]); a new item starts at its maximum.
@@ -298,7 +319,7 @@ public class DesSave
         uint oldCount = U32(Orig, OffInvCount);
         int n = Items.Count;
         if (n > InvMax) throw new InvalidOperationException("Too many items (max " + InvMax + ").");
-        for (int i = 0; i < Math.Max(n, (int)oldCount); i++)
+        for (int i = 0; i < Math.Min(InvMax, Math.Max(n, Math.Max((int)oldCount, oldExtent))); i++)
         {
             int ro = OffInv + i * 0x20;
             if (i < n)
@@ -319,7 +340,7 @@ public class DesSave
         for (int i = 0; i < EquipPtrCount; i++)
         {
             int k = Equip[i] == null ? -1 : Items.IndexOf(Equip[i]);
-            if (k >= 0) { W32(o, OffEquipPtr + 4 * i, (uint)k); W32(o, OffEquipId + 4 * i, Equip[i].Id); }
+            if (k >= 0) { W32(o, OffEquipPtr + 4 * i, (uint)k); W32(o, OffEquipId + 4 * i, Equip[i] == loadedEquip[i] ? U32(Orig, OffEquipId + 4 * i) : Equip[i].Id); }
             else if (EquipPtr[i] != EmptyPtr) { W32(o, OffEquipPtr + 4 * i, EmptyPtr); W32(o, OffEquipId + 4 * i, EmptyPtr); }
         }
         W32(o, OffSpellSlots, SpellSlots); W32(o, OffMiracleSlots, MiracleSlots);
