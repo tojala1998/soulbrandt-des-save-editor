@@ -14,7 +14,7 @@ public sealed class StockpileDialog : DarkForm
     readonly DarkListView invList = new() { MultiSelect = true, HorizontalScroll = false }, boxList = new() { MultiSelect = true, HorizontalScroll = false };
     readonly DarkTextBox invFilter = new(), boxFilter = new();
     readonly DarkLabel lblInv = new() { AutoSize = true }, lblBox = new() { AutoSize = true }, lblNote = new() { AutoSize = false };
-    readonly DarkButton btnStore = new() { Text = "Store  →" }, btnTake = new() { Text = "←  Take" }, btnRemove = new() { Text = "Remove from the stockpile" }, btnDone = new() { Text = "Done" }, btnAdd = new() { Text = "Add" };
+    readonly DarkButton btnStore = new() { Text = "Store  →" }, btnTake = new() { Text = "←  Take" }, btnRemove = new() { Text = "Delete" }, btnDone = new() { Text = "Done" }, btnAdd = new() { Text = "Add" };
     readonly DarkNumericUpDown amount = new() { Minimum = 0, Maximum = 999, Width = 70, TextAlign = HorizontalAlignment.Right };
     readonly DarkNumericUpDown addCount = new() { Minimum = 1, Maximum = 99, Value = 1, Width = 70, TextAlign = HorizontalAlignment.Right };
     readonly DarkComboBox addCat = new() { Width = 110, DropDownHeight = 400 };
@@ -57,11 +57,11 @@ public sealed class StockpileDialog : DarkForm
         var lblAmt = new DarkLabel { Text = "Amount\n(0 = all)", AutoSize = true, Location = new Point(474, 248) };
         amount.Location = new Point(474, 290); Controls.Add(lblAmt); Controls.Add(amount);
 
-        btnRemove.SetBounds(566, 498, 230, 32); Controls.Add(btnRemove);
+        btnRemove.SetBounds(566, 498, 120, 32); Controls.Add(btnRemove);
 
         Controls.Add(new DarkLabel { Text = "Add something to the stockpile directly", AutoSize = true, Location = new Point(14, 548), Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) });
         foreach (var c in DesSave.Cats) addCat.Items.Add(c.Label);
-        addCat.SetBounds(14, 580, 120, 28); Controls.Add(addCat); addCat.SelectedIndex = 3;   // (after adding: the box paints its text from the selection once it is in the window)
+        addCat.Location = new Point(14, 580); Controls.Add(addCat);
         addSearch.SetBounds(146, 580, 520, 26); Controls.Add(addSearch);
         Controls.Add(new DarkLabel { Text = "Count", AutoSize = true, Location = new Point(684, 584) });
         addCount.Location = new Point(736, 578); Controls.Add(addCount);
@@ -77,6 +77,7 @@ public sealed class StockpileDialog : DarkForm
         CancelButton = btnDone;
         addCat.SelectedIndexChanged += (s, e) => FillAddList();
         addSearch.Picked += e => { addPick = e; var (cat, id) = ((uint, uint))e.Tag; uint max = DesSave.StackMax(cat, id, true); addCount.Maximum = Math.Max(1, max); addCount.Enabled = max > 1; if (addCount.Value > addCount.Maximum) addCount.Value = addCount.Maximum; };
+        addCat.SelectedIndex = 3;
         FillAddList();
         RefreshLists();
         Say("The stockpile is Thomas's box in the Nexus. Pick things on one side and move them across; nothing is written until you save in the main window.", false);
@@ -112,8 +113,10 @@ public sealed class StockpileDialog : DarkForm
         var reInv = keepInv.Select(i => shownInv.IndexOf(i)).Where(i => i >= 0).ToList(); var reBox = keepBox.Select(i => shownBox.IndexOf(i)).Where(i => i >= 0).ToList();
         if (reInv.Count > 0) invList.SelectItems(reInv);   // (SelectItems fails on an empty list)
         if (reBox.Count > 0) boxList.SelectItems(reBox);
-        lblInv.Text = $"On {save.Name}  ({save.Items.Count(i => !IsNoEquipment(i))} items)";
-        lblBox.Text = $"In Thomas's stockpile  ({save.Storage.Count} of {DesSave.StorageMax})";
+        bool w = DesSave.HasWeights; float b = save.Burden(); int max = save.MaxBurden;
+        lblInv.Text = $"On {save.Name}  ({save.Items.Count(i => !IsNoEquipment(i))} items)" + (w ? $"   Item burden {b:0.0} / {max}" : "");
+        lblInv.ForeColor = !w ? Colors.LightText : b > max ? Color.FromArgb(220, 100, 100) : b > max * 0.9 ? Color.FromArgb(226, 190, 110) : Colors.LightText;
+        lblBox.Text = $"In Thomas's stockpile  ({save.Storage.Count} of {DesSave.StorageMax})" + (w ? $"   weighs {DesSave.StorageBurden(save.Storage):0.#}, no limit" : "");
     }
 
     static List<Item> SelectedOf(DarkListView lv, List<Item> shown) => lv.SelectedIndices.Where(i => i < shown.Count).Select(i => shown[i]).ToList();
@@ -164,11 +167,18 @@ public sealed class StockpileDialog : DarkForm
     {
         var sel = SelectedOf(boxList, shownBox);
         if (sel.Count == 0) { Say("Pick something in the stockpile first.", false); return; }
-        int moved = 0, blocked = 0;
+        int moved = 0, blocked = 0, heavy = 0;
         foreach (var s in sel)
         {
             uint maxChar = DesSave.StackMax(s.Cat, s.Id, false);
             uint want = sel.Count == 1 && amount.Value > 0 && maxChar > 1 ? Math.Min(s.Count, (uint)amount.Value) : s.Count;
+            float wt = DesSave.WeightOf(s.Cat, s.Id);
+            if (DesSave.HasWeights && wt > 0)   // the character can only carry so much (70 + 2 x Vitality); the stockpile has no weight limit
+            {
+                uint fit = (uint)Math.Max(0, Math.Floor((save.MaxBurden - save.Burden() + 0.0005f) / wt));
+                if (fit < want) { want = fit; heavy++; }
+                if (want == 0) continue;
+            }
             uint got = 0;
             if (maxChar > 1)
             {
@@ -185,7 +195,7 @@ public sealed class StockpileDialog : DarkForm
             moved++; s.Count -= got; if (s.Count == 0 || maxChar == 1) save.Storage.Remove(s);
         }
         Finish(moved > 0);
-        Say($"Took {moved} {(moved == 1 ? "thing" : "things")} out." + (blocked > 0 ? " Some stayed in the stockpile: the character already holds the most of that item (or has no room)." : ""), moved > 0);
+        Say($"Took {moved} {(moved == 1 ? "thing" : "things")} out." + (blocked > 0 ? " Some stayed in the stockpile: the character already holds the most of that item (or has no room)." : "") + (heavy > 0 ? $" Some stayed in the stockpile: too heavy for the item burden limit ({save.MaxBurden}, from Vitality {save.Stats[0]})." : ""), moved > 0);
     }
 
     void Remove()

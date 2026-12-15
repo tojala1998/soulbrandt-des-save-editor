@@ -58,6 +58,7 @@ public class MainForm : DarkForm
     readonly SearchBox addSearch = new();
     readonly DarkNumericUpDown addCount = Num(1, 99, 0);
     readonly DarkButton btnAdd = new() { Text = "Add" };
+    readonly DarkLabel lblBurden = new() { AutoSize = true, Text = "" }, lblEquipLoad = new() { AutoSize = true, Text = "" };
     readonly DarkButton btnSave = new() { Text = "Save…", ButtonStyle = DarkButtonStyle.Normal };
     readonly DarkButton btnRevert = new() { Text = "Undo all changes" };
     readonly DarkButton btnHistory = new() { Text = "Version history…" };
@@ -104,7 +105,7 @@ public class MainForm : DarkForm
     void InitNames(string namesPath)
     {
         names = Names.Load(namesPath);
-        DurabilityBuilder.EnsureTable(hintGame);   // the most durability each piece of gear can have: made once from the same game, like the names
+        DurabilityBuilder.EnsureWeights(hintGame); DurabilityBuilder.EnsureTable(hintGame);   // the most durability each piece of gear can have: made once from the same game, like the names
         names.LoadMaxLevels(Path.Combine(AppContext.BaseDirectory, "weapon-max-levels.json"));
         DesSave.SpellNamer = id => names.Table("spells").TryGetValue(id, out var n) ? n : "Spell " + id;
         BuildUi();
@@ -511,7 +512,8 @@ public class MainForm : DarkForm
         yy = 40;
         foreach (var s in ArmorSlots) { c3.Controls.Add(At(new DarkLabel { Text = s.Label, AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, yy - 3)); AddSlotBox(c3, s, 14, yy + 20, 234); yy += 80; }
         c3.Resize += (s, e) => { foreach (Control c in c3.Controls) if (c is SearchBox) c.Width = c3.Width - Px(28); };
-        var c3b = StackBelow(c3, "ITEMS", 40 + 3 * 80 + 56, 0);
+        c3.Controls.Add(At(lblEquipLoad, 14, 40 + 3 * 80 + 58));
+        var c3b = StackBelow(c3, "ITEMS", 40 + 3 * 80 + 56 + 32, 0);
         yy = 40;
         foreach (var s in ToolSlots)
         {
@@ -616,10 +618,11 @@ public class MainForm : DarkForm
         invList.SelectedIndicesChanged += (s, e) => OnInvSelect();
         var lblStack = At(new DarkLabel { Text = "Stack", AutoSize = true }, 14, 458); c5.Controls.Add(lblStack);
         c5.Controls.Add(At(invCount, 60, 454, 70));
-        invCount.ValueChanged += (s, e) => { if (loading) return; var it = SelectedItem(); if (it != null) { it.Count = (uint)invCount.Value; RefreshAllSlotDisplays(); RefreshInventory(keepSel: true); UpdateStatus(); } };
+        invCount.ValueChanged += (s, e) => { if (loading) return; var it = SelectedItem(); if (it != null) { LimitToBurden(it); it.Count = (uint)invCount.Value; RefreshAllSlotDisplays(); RefreshInventory(keepSel: true); UpdateStatus(); } };
         c5.Controls.Add(At(btnRemove, 210, 452, 108, 28));
         btnRemove.Click += (s, e) => { var it = SelectedItem(); if (it != null && !save.Equip.Contains(it)) { save.Items.Remove(it); RefreshInventory(); UpdateStatus(); } };
-        c5.Controls.Add(At(invLevel, 12, 484, 306));
+                c5.Controls.Add(At(invLevel, 12, 484, 306));
+        c5.Controls.Add(At(lblBurden, 14, 540));
         invLevel.Changed += () => { RefreshInventory(keepSel: true); RefreshAllSlotDisplays(); UpdateStatus(); };
         var lblAdd = At(new DarkLabel { Text = "ADD AN ITEM", AutoSize = true, ForeColor = Color.FromArgb(214, 178, 100) }, 14, 564); c5.Controls.Add(lblAdd);
         foreach (var c in DesSave.Cats) addCat.Items.Add(c.Label);
@@ -808,6 +811,7 @@ public class MainForm : DarkForm
 
     void UpdateStatus()
     {
+        ShowBurden();
         int n = save.Changes(names.Name).Count;
         lblStatus.Text = n == 0 ? "No changes" : n + " change" + (n > 1 ? "s" : "") + " not saved";
         lblStatus.ForeColor = n == 0 ? Colors.DisabledText : Color.FromArgb(214, 178, 100);
@@ -880,7 +884,34 @@ public class MainForm : DarkForm
         }
         loading = false;
         if (sel != null && shownItems.Contains(sel)) { loading = true; invList.SelectItem(shownItems.IndexOf(sel)); loading = false; }
-        OnInvSelect();
+        OnInvSelect(); ShowBurden();
+    }
+
+    // Item burden: what the character carries (not equipped) against 70 + 2 x Vitality. Adding or enlarging a stack never goes past the limit.
+    void ShowBurden()
+    {
+        if (save == null) return;
+        if (!DesSave.HasWeights) { lblBurden.Text = ""; lblEquipLoad.Text = ""; return; }
+        float b = save.Burden(); int max = save.MaxBurden;
+        lblBurden.Text = $"Item burden  {b:0.0} / {max}";
+        lblBurden.ForeColor = b > max ? Color.FromArgb(220, 100, 100) : b > max * 0.9 ? Color.FromArgb(226, 190, 110) : Colors.LightText;
+        float e = save.EquipBurden(); int emax = save.MaxEquipBurden;
+        lblEquipLoad.Text = $"Equip load  {e:0.0} / {emax}" + (e > emax ? "  (over: no sprint, rolls stagger)" : "");
+        lblEquipLoad.ForeColor = e > emax ? Color.FromArgb(220, 100, 100) : e > emax * 0.7 ? Color.FromArgb(226, 190, 110) : Colors.LightText;
+    }
+
+    // Room left for more weight (a large number when there is no weight table to go by).
+    float BurdenRoom() => DesSave.HasWeights ? save.MaxBurden - save.Burden() : float.MaxValue;
+
+    // A stack being enlarged to the number in the box: cut it to what still fits.
+    void LimitToBurden(Item it)
+    {
+        float w = DesSave.WeightOf(it.Cat, it.Id); if (w <= 0 || save.Equip.Contains(it)) return;
+        long extra = (long)invCount.Value - it.Count; if (extra <= 0) return;
+        long fit = (long)Math.Floor((BurdenRoom() + 0.0005f) / w);
+        if (extra <= fit) return;
+        loading = true; invCount.Value = Math.Max(it.Count, (uint)(it.Count + Math.Max(0, fit))); loading = false;
+        Box(DarkMessageBoxIcon.Information, $"That would take the item burden past {save.MaxBurden} (70 + 2 x Vitality {save.Stats[0]}). Raise Vitality or put things in Thomas's stockpile first.", "Item burden");
     }
 
     Item SelectedItem() => invList.SelectedIndices.Count > 0 && invList.SelectedIndices[0] < shownItems.Count ? shownItems[invList.SelectedIndices[0]] : null;
@@ -911,6 +942,17 @@ public class MainForm : DarkForm
         if (addPick == null) { Box(DarkMessageBoxIcon.Information, "Type in the box and pick an item from the list first.", "Add an item"); return; }
         var (cat, id) = ((uint, uint))addPick.Tag;
         uint count = cat == 0x40000000 ? (uint)addCount.Value : 1;
+        {
+            var have = cat == 0x40000000 ? save.Items.FirstOrDefault(x => x.Cat == cat && x.Id == id) : null;
+            uint added = have != null ? Math.Min(99, have.Count + count) - have.Count : count;
+            if (have == null && save.Items.FirstOrDefault(x => x.Cat == cat && x.Id == id && x.FromPick) != null) added = 0;   // already carried
+            float w = DesSave.StackWeight(cat, id, added);
+            if (w > BurdenRoom() + 0.0005f)
+            {
+                Box(DarkMessageBoxIcon.Information, $"That is {w:0.#} more weight and there is room for {Math.Max(0, BurdenRoom()):0.#}: the item burden limit is {save.MaxBurden} (70 + 2 x Vitality {save.Stats[0]}). Raise Vitality, carry less, or put it in Thomas's stockpile.", "Item burden");
+                return;
+            }
+        }
         Item it;
         if (cat == 0x40000000 && save.Items.FirstOrDefault(x => x.Cat == cat && x.Id == id) is Item ex) { ex.Count = Math.Min(99, ex.Count + count); ex.FromPick = false; it = ex; }
         else if (save.Items.FirstOrDefault(x => x.Cat == cat && x.Id == id && x.FromPick) is Item had) { had.FromPick = false; it = had; }   // already there from a slot pick: now it is kept on purpose

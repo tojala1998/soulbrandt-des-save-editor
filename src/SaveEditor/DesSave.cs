@@ -278,6 +278,48 @@ public class DesSave
         return (cat == 0 ? maxDurWeapon : cat == 0x10000000 ? maxDurArmor : null)?.GetValueOrDefault(id) ?? 0;
     }
 
+    // ---- item burden
+    // What the character carries is limited by weight: 70 + 2 x Vitality (the Vitality table of the game's wiki: 86 at 8, 268 at 99). Everything carried and not
+    // equipped counts (weight x stack size); what is equipped counts toward the separate equip burden. Thomas's stockpile has no weight limit. Weights come
+    // from weights.json, made from the user's own game. The Ring of Herculean Strength's effect is not included.
+    static Dictionary<string, Dictionary<uint, float>> weights = new();
+    static bool wTried;
+    public static void ResetWeights() => wTried = false;
+    public static bool HasWeights { get { LoadWeights(); return weights.Count > 0; } }
+    static void LoadWeights()
+    {
+        if (wTried) return;
+        wTried = true; weights = new();
+        try
+        {
+            if (DurabilityBuilder.WeightsPath() is string path)
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+                foreach (var sec in doc.RootElement.EnumerateObject())
+                {
+                    var d = new Dictionary<uint, float>();
+                    foreach (var p in sec.Value.EnumerateObject()) d[uint.Parse(p.Name)] = p.Value.GetSingle();
+                    weights[sec.Name] = d;
+                }
+            }
+        }
+        catch (Exception) { weights = new(); }
+    }
+    public static float WeightOf(uint cat, uint id)
+    {
+        LoadWeights();
+        string k = cat == 0 ? "weapon" : cat == 0x10000000 ? "armor" : cat == 0x20000000 ? "ring" : "item";
+        return weights.TryGetValue(k, out var d) && d.TryGetValue(id, out var w) ? w : 0f;
+    }
+    public static float StackWeight(uint cat, uint id, uint count) => WeightOf(cat, id) * count;
+    public int MaxBurden => 70 + 2 * Math.Clamp(Stats[0], 1, 99);
+    public float Burden() => Items.Where(i => !Equip.Contains(i)).Sum(i => StackWeight(i.Cat, i.Id, i.Count));
+    // Equip burden (the second limit): the weight of the weapons and armor that are equipped (not rings, ammo or items), against 29 + Endurance.
+    // The game lets you wear more than that, but past the limit the character cannot sprint and rolling staggers.
+    public int MaxEquipBurden => 29 + Math.Clamp(Stats[2], 1, 99);
+    public float EquipBurden() => Equip.Where(i => i != null && (i.Cat == 0 || i.Cat == 0x10000000)).Distinct().Sum(i => WeightOf(i.Cat, i.Id));
+    public static float StorageBurden(IEnumerable<Item> box) => box.Sum(i => StackWeight(i.Cat, i.Id, i.Count));
+
     public static Item NewItem(uint cat, uint id, uint count)
     {
         bool gear = cat == 0 || cat == 0x10000000;

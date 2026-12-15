@@ -112,4 +112,49 @@ public static class DurabilityBuilder
         }
         return res;
     }
+
+    // ---- weights: the "weight" field of every weapon, armor, ring and item row (in the game's own units, as the item burden counts them)
+    static string WeightsAppData => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Soulbrandt Save Editor", "weights.json");
+    public static string WeightsPath() => new[] { Path.Combine(AppContext.BaseDirectory, "weights.json"), WeightsAppData }.FirstOrDefault(File.Exists);
+
+    public static bool EnsureWeights(string hint = null)
+    {
+        if (WeightsPath() != null) return true;
+        var candidates = new List<string> { hint };
+        candidates.AddRange(NamesBuilder.SoulbrandtGameFolders());
+        foreach (var c in candidates)
+        {
+            var usr = FindUsrDir(c);
+            if (usr == null) continue;
+            try
+            {
+                var o = new Dictionary<string, Dictionary<string, float>>();
+                foreach (var (key, file) in new[] { ("weapon", "equipparamweapon"), ("armor", "equipparamprotector"), ("ring", "equipparamaccessory"), ("item", "equipparamgoods") })
+                    o[key] = WeightTable(usr, file).OrderBy(x => x.Key).ToDictionary(x => x.Key.ToString(), x => x.Value);
+                var beside = Path.Combine(AppContext.BaseDirectory, "weights.json"); string path;
+                try { using (File.Create(beside + ".test", 1, FileOptions.DeleteOnClose)) { } path = beside; } catch (Exception) { path = WeightsAppData; }
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, JsonSerializer.Serialize(o), new UTF8Encoding(false));
+                DesSave.ResetWeights();
+                return true;
+            }
+            catch (Exception) { }
+        }
+        return false;
+    }
+
+    static Dictionary<uint, float> WeightTable(string usrDir, string name)
+    {
+        var offs = FieldOffsets(Path.Combine(usrDir, "paramdef", name + ".paramdef"));
+        var d = File.ReadAllBytes(Path.Combine(usrDir, "param", "gameparam", name + ".param"));
+        int n = BinaryPrimitives.ReadUInt16BigEndian(d.AsSpan(0x0A)), at = offs["weight"];
+        var res = new Dictionary<uint, float>();
+        for (int i = 0; i < n; i++)
+        {
+            uint id = BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(0x30 + 12 * i)), row = BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(0x34 + 12 * i));
+            float w = BinaryPrimitives.ReadSingleBigEndian(d.AsSpan((int)row + at));
+            if (w > 0 && w < 1000) res[id] = MathF.Round(w, 3);
+        }
+        return res;
+    }
 }
