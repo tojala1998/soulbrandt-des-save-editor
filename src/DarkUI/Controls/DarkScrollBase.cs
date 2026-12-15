@@ -98,8 +98,11 @@ namespace DarkUI.Controls
         public bool HorizontalScroll
         {
             get { return _horizontalScroll; }
-            set { _horizontalScroll = value; UpdateScrollBars(); }
+            set { _horizontalScroll = value; OnHorizontalScrollChanged(); UpdateScrollBars(); }
         }
+
+        // Lets a view that skips measuring content widths while horizontal scrolling is off measure them when it is turned on.
+        protected virtual void OnHorizontalScrollChanged() { }
 
         [Category("Behavior")]
         [Description("Determines whether scrollbars will remain visible when disabled.")]
@@ -140,6 +143,19 @@ namespace DarkUI.Controls
             _dragTimer.Tick += DragTimer_Tick;
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _dragTimer != null)
+            {
+                _dragTimer.Stop();
+                _dragTimer.Tick -= DragTimer_Tick;
+                _dragTimer.Dispose();
+                _dragTimer = null;
+            }
+
+            base.Dispose(disposing);
+        }
+
         #endregion
 
         #region Method Region
@@ -152,7 +168,7 @@ namespace DarkUI.Controls
             if (_hScrollBar.Maximum != ContentSize.Width)
                 _hScrollBar.Maximum = ContentSize.Width;
 
-            var scrollSize = Consts.ScrollBarSize;
+            var scrollSize = Consts.ScrollSize(this);
 
             _vScrollBar.Location = new Point(ClientSize.Width - scrollSize, 0);
             _vScrollBar.Size = new Size(scrollSize, ClientSize.Height);
@@ -200,7 +216,7 @@ namespace DarkUI.Controls
 
         private void SetVisibleSize()
         {
-            var scrollSize = Consts.ScrollBarSize;
+            var scrollSize = Consts.ScrollSize(this);
 
             _visibleSize = new Size(ClientSize.Width, ClientSize.Height);
 
@@ -259,13 +275,13 @@ namespace DarkUI.Controls
         protected virtual void StartDrag()
         {
             IsDragging = true;
-            _dragTimer.Start();
+            _dragTimer?.Start();
         }
 
         protected virtual void StopDrag()
         {
             IsDragging = false;
-            _dragTimer.Stop();
+            _dragTimer?.Stop();
         }
 
         public Point PointToView(Point point)
@@ -325,6 +341,10 @@ namespace DarkUI.Controls
                 Select();
         }
 
+        // When above 0, one notch of the mouse wheel moves the content this many pixels, whatever the length of the list. By default (0) a notch moves
+        // the scroll thumb 3 pixels, which is a longer way through a longer list.
+        public int WheelContentPixels { get; set; }
+
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
@@ -337,9 +357,17 @@ namespace DarkUI.Controls
             if (_hScrollBar.Visible && !_vScrollBar.Visible)
                 horizontal = true;
 
+            // Nothing to scroll on an axis whose bar is hidden or disabled (the content fits): ignore the wheel there.
+            if (horizontal && !(_hScrollBar.Visible && _hScrollBar.Enabled))
+                return;
+
+            if (!horizontal && !(_vScrollBar.Visible && _vScrollBar.Enabled))
+                return;
+
             if (!horizontal)
             {
-                if (e.Delta > 0)
+                if (WheelContentPixels > 0) { if (e.Delta != 0) _vScrollBar.ScrollBy(e.Delta > 0 ? -WheelContentPixels : WheelContentPixels); }
+                else if (e.Delta > 0)
                     _vScrollBar.ScrollByPhysical(3);
                 else if (e.Delta < 0)
                     _vScrollBar.ScrollByPhysical(-3);

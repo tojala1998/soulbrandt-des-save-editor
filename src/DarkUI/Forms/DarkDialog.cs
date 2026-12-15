@@ -131,7 +131,9 @@ namespace DarkUI.Forms
                     break;
                 case DarkDialogButton.ExitCancel:
                     btnOk.Text = "Exit without saving";   // gives DialogResult.OK
-                    btnOk.Width = 170;
+                    // 170 design pixels, scaled like the other buttons (designed 75 wide): follows DPI/font auto-scaling whether
+                    // this runs before or after the form has been scaled, and never compounds when called again.
+                    btnOk.Width = (int)System.Math.Round(btnCancel.Width * 170 / 75.0);
                     ShowButton(btnOk);
                     ShowButton(btnCancel, true);
                     AcceptButton = btnCancel;   // Enter keeps the work; Exit has to be clicked
@@ -152,6 +154,15 @@ namespace DarkUI.Forms
                     break;
             }
 
+            SetFlowSize();
+        }
+
+        // Gives the button that returns `result` its own text and width (in design pixels; the stock buttons are 75 wide), for choices that
+        // "Yes / No / Cancel" can't name. Set it after the dialog is made; a DarkMessageBox sizes itself again when MaximumWidth is set.
+        public void Relabel(DialogResult result, string text, int designWidth)
+        {
+            foreach (var btn in _buttons)
+                if (btn.DialogResult == result) { btn.Text = text; btn.Width = (int)System.Math.Round(btnCancel.Width * designWidth / 75.0); }
             SetFlowSize();
         }
 

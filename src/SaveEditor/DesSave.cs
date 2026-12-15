@@ -14,6 +14,7 @@ public class Item
     public uint[] Dur = new uint[2];
     public bool IsNew;
     public bool FromPick;   // made only because a slot dropdown chose it; dropped again if the slot is changed before saving
+    public Item Copy() { var c = (Item)MemberwiseClone(); c.Dur = (uint[])Dur.Clone(); return c; }
 }
 
 public class Spell
@@ -25,6 +26,7 @@ public class Spell
     public bool IsNew;
     public bool FromPick;   // learned only because memorizing it needed it; undone if it is not memorized any more when you save
     public uint OrigStatus; // the status the record had before that
+    public Spell Copy() => (Spell)MemberwiseClone();
 }
 
 public class DesSave
@@ -33,27 +35,9 @@ public class DesSave
     // World-tendency slots in file order (confirmed from the reference editor: Nexus, W1, W4, W3, W5, W2; the 7th slot is unused there)
     public static readonly string[] TendNames = { "Nexus", "1-x Boletarian Palace", "4-x Shrine of Storms", "3-x Tower of Latria", "5-x Valley of Defilement", "2-x Stonefang Tunnel", "(7th slot, unused by the game?)" };
     public static readonly string[] StatNames = { "Vitality", "Intelligence", "Endurance", "Strength", "Dexterity", "Magic", "Faith", "Luck" };
-    public static readonly (string Name, int Start)[] Classes =
-    {
-        ("Soldier", 6), ("Knight", 4), ("Hunter", 6), ("Priest", 6), ("Magician", 6),
-        ("Wanderer", 6), ("Barbarian", 9), ("Thief", 9), ("Temple Knight", 4), ("Royalty", 1)
-    };
-    // Starting stats per class, in the order of StatNames (Vitality, Intelligence, Endurance, Strength, Dexterity, Magic, Faith, Luck).
-    // Each row sums to 80 + the class's starting level, and matches the real saves (a Barbarian and a Royalty character).
-    public static readonly int[][] ClassStats =
-    {
-        new[] { 14, 9, 12, 12, 11, 8, 10, 10 },   // Soldier
-        new[] { 10, 11, 11, 14, 10, 10, 11, 7 },  // Knight
-        new[] { 12, 10, 13, 11, 12, 8, 8, 12 },   // Hunter
-        new[] { 13, 11, 12, 13, 8, 8, 13, 8 },    // Priest
-        new[] { 9, 15, 10, 9, 11, 15, 6, 11 },    // Magician
-        new[] { 10, 10, 11, 11, 15, 9, 7, 13 },   // Wanderer
-        new[] { 15, 7, 13, 15, 9, 11, 8, 11 },    // Barbarian
-        new[] { 13, 10, 10, 9, 14, 10, 8, 15 },   // Thief
-        new[] { 11, 8, 13, 14, 12, 6, 13, 7 },    // Temple Knight
-        new[] { 8, 12, 8, 9, 12, 13, 12, 7 },     // Royalty
-    };
-    public int ClassMin(int stat) => Cls < ClassStats.Length ? ClassStats[Cls][stat] : 1;
+    public static readonly string[] ClassNames = { "Soldier", "Knight", "Hunter", "Priest", "Magician", "Wanderer", "Barbarian", "Thief", "Temple Knight", "Royalty" };
+    // Starting stats per class come from the game's character table (GameData.ClassStats). Each row sums to 80 + the class's starting level.
+    public int ClassMin(int stat) => Cls < GameData.ClassStats.Length ? GameData.ClassStats[Cls][stat] : 1;
     // category code in the file -> (key in names.json, label)
     public static readonly (uint Code, string Key, string Label)[] Cats =
     {
@@ -61,7 +45,9 @@ public class DesSave
         (0x20000000, "accessories", "Ring"), (0x40000000, "goods", "Item")
     };
 
-    const int OffHpCur = 0x50, OffHpMax = 0x54, OffHpBase = 0x58, OffMpCur = 0x5C, OffMpMax = 0x60, OffMpBase = 0x64, OffStamina = 0x6C;   // stamina is written three times in a row (0x6C, 0x70, 0x74)
+    const int OffHpCur = 0x50, OffHpMax = 0x54, OffHpBase = 0x58, OffMpCur = 0x5C, OffMpMax = 0x60, OffMpBase = 0x64;
+    // Stamina: current, maximum, base maximum (a played co-op save has 63, 97, 97; a rested one has the same number three times).
+    const int OffStaminaCur = 0x6C, OffStaminaMax = 0x70, OffStaminaBase = 0x74;
     const int OffKind = 0, OffWorld = 4, OffBlock = 5, OffStats = 0x7C, OffSouls = 0xBC, OffSoulMem = 0xC8, OffBought = 0xCC,
         OffName = 0xD4, NameChars = 16, OffBody = 0xF6, OffCls = 0xFB, OffEquipPtr = 0x238, EquipPtrCount = 18, OffEquipId = 0x28C,
         OffInvCount = 0x2D4, OffInv = 0x2DC, InvMax = 0x800, OffInvMirror = 0x10360, OffDur = 0x10364,
@@ -75,14 +61,13 @@ public class DesSave
     public int Cls, Body;
     public int[] Stats = new int[8];
     public uint Souls, SoulMem, Bought;
-    uint loadedHpCur, loadedHpMax, loadedHpBase, loadedMpCur, loadedMpMax, loadedMpBase, loadedStamina;   // the bars as the file had them
+    uint loadedHpCur, loadedHpMax, loadedHpBase, loadedMpCur, loadedMpMax, loadedMpBase, loadedStaminaCur, loadedStaminaMax;   // the bars as the file had them
     bool loadedCling;                                                                                       // Cling Ring on when it was loaded
     public int World, Block;
     public float TendChar;
     public float[] TendAreas = new float[TendAreaCount];
     public uint[] EquipPtr = new uint[EquipPtrCount];   // as loaded (record numbers)
     public Item[] Equip = new Item[EquipPtrCount];        // what is equipped now (edit this)
-    public const int EquipSlots = EquipPtrCount;
     public List<Item> Items = new();
     public List<Spell> Spells = new();
     public uint SpellSlots, MiracleSlots;
@@ -91,29 +76,18 @@ public class DesSave
     // Which of the last two words is "used" and which is "count" is not proven (both are 1 in every sample), so they are written used-then-count.
     public List<uint> MemMagic = new(), MemMiracle = new();
     public const int MemMagicMax = 7, MemMiracleMax = 5;
-    // Slot cost of each spell (Fextralife; Cloak and Demon's Prank pages did not load, assumed 1)
-    public static readonly Dictionary<uint, int> SpellCost = new()
-    {
-        {1000,1},{1001,1},{1002,1},{1003,1},{1004,3},{1005,3},{1006,1},{1007,1},{1008,2},{1009,2},{1010,1},{1011,2},{1012,1},{1013,1},{1014,2},{1015,1},{1016,2},{1017,1},{1018,3},{1019,1},{1020,2},{1021,3},
-        {2000,2},{2001,2},{2002,2},{2003,2},{2004,1},{2005,1},{2006,1},{2007,1},{2008,1},{2009,2},{2010,1},{2011,1}
-    };
     // Slots earned by a stat (wiki breakpoints; checked against real saves: Int 7 -> 0, Int 12 -> 1, Int 40 -> 6, Faith 8 -> 0, Faith 12 -> 1).
     public static int SlotsFromStat(int stat, bool miracle)
     {
         int[] at = miracle ? new[] { 10, 16, 24, 36 } : new[] { 10, 14, 18, 24, 30, 40 };
         return at.Count(x => stat >= x);
     }
-    public static int CostOf(uint id) => SpellCost.TryGetValue(id, out var c) ? c : 1;
+    public static int CostOf(uint id) => GameData.SpellCost.TryGetValue(id, out var c) ? c : 1;   // slot cost, from the game's spell table
     public int SlotsUsed(bool miracle) => (miracle ? MemMiracle : MemMagic).Sum(i => CostOf(i));
     public uint SlotsTotal(bool miracle) => miracle ? MiracleSlots : SpellSlots;
-    // Menu sort keys the game stores per learned spell (the "Misc1" field in the reference editor). Observed: Soul Arrow 1, Flame Toss 11, Fire Spray 12,
-    // Enchant Weapon 21, Protection 31, Cloak 51, Water Veil 52, Demon's Prank 53; Heal 1, Antidote 3, Evacuate 7, Hidden Soul 8. The rest follow the same grouping (guessed).
-    public static readonly Dictionary<uint, uint> SortKey = new()
-    {
-        {1000,1},{1011,2},{1010,3},{1018,4},{1005,5},{1001,11},{1017,12},{1008,13},{1021,14},{1009,15},
-        {1003,21},{1004,22},{1014,23},{1013,31},{1020,32},{1006,41},{1016,42},{1019,43},{1002,44},{1012,51},{1015,52},{1007,53},
-        {2010,1},{2006,2},{2011,3},{2002,4},{2004,5},{2003,6},{2008,7},{2007,8},{2009,9},{2000,10},{2001,11},{2005,12}
-    };
+    // The menu sort key the game stores per learned spell (the "Misc1" field in the reference editor): the spell's sortId in the game's spell table
+    // (every value seen in real saves matches it: Soul Arrow 1, Flame Toss 11, Fire Spray 12, Enchant Weapon 21, Cloak 51, Heal 1, Evacuate 7 ...).
+    public static uint SortOf(uint id) => GameData.SpellSort.TryGetValue(id, out var k) ? k : 99;
     byte[] emptyRecord;
 
     // ---- Stockpile Thomas's storage box: 2048 entries of 20 bytes, then one counter word. An entry is the category and id in one word (the category in the top
@@ -127,12 +101,25 @@ public class DesSave
     string loadedStorageSig;
     string StorageSig() => string.Join(";", Storage.Select(i => $"{i.Cat:X}:{i.Id}:{i.Count}:{i.Dur[0]}.{i.Dur[1]}:{i.Misc1}:{i.Idx1}"));
     public bool StorageChanged => StorageSig() != loadedStorageSig;
+    // "No Equipment": the game's empty hand (a weapon) and its four empty armor pieces. They can be equipped but are just empty slots.
+    public const uint NoWeaponId = 100300;
+    public static readonly uint[] NoArmorIds = { 101700, 201700, 301500, 401500 };   // head, chest, hands, legs
+    public static bool IsNoEquipment(uint cat, uint id) => (cat == 0 && id == NoWeaponId) || (cat == 0x10000000 && Array.IndexOf(NoArmorIds, id) >= 0);
+
     public static bool IsAmmoId(uint cat, uint id) => cat == 0 && (id / 10000 == 16 || id / 10000 == 17);
     // The most one stack holds: items 99, ammo 99 on the character and 999 in the storage box, everything else 1.
-    public static uint StackMax(uint cat, uint id, bool inStorage) => cat == 0x40000000 ? 99u : IsAmmoId(cat, id) ? (inStorage ? 999u : 99u) : 1u;
-    public ushort NextStorageHandle() => (ushort)Math.Min(65535, (Storage.Count == 0 ? -1 : Storage.Max(i => (int)i.Idx1)) + 1);
+    public static uint StackMax(uint cat, uint id, bool inStorage) => cat == 0x40000000 ? (IsUnique(cat, id) ? 1u : 99u) : IsAmmoId(cat, id) ? (inStorage ? 999u : 99u) : 1u;
+
+    // Items a character only ever has one of: the keys, the quest items, and the items that are used without being used up (Brass Telescope,
+    // Nexial Binding, the eye stones). From the game's own item table (GameData.Unique). Demon's Souls are not among them: a character carries one
+    // of each per playthrough, so New Game+ can hold two.
+    public static bool IsUnique(uint cat, uint id) => cat == 0x40000000 && GameData.Unique.Contains(id);
+    // Whether the character already has one somewhere (carried or in Thomas's stockpile).
+    public bool HasAny(uint cat, uint id) => Items.Any(x => x.Cat == cat && x.Id == id) || Storage.Any(x => x.Cat == cat && x.Id == id);
     int oldExtent;        // one past the last record or durability slot the loaded file used (the table can have gaps)
     Item[] loadedEquip;   // what was equipped when loaded: a slot left alone keeps its bytes
+    uint[] loadedEquipId = new uint[EquipPtrCount];   // the id each of those items had when loaded (upgrading a weapon changes its Id in place)
+    DesSave origParsed; byte[] origParsedFrom;        // Orig, parsed once (see Original)
 
     static uint U32(byte[] b, int o) => BinaryPrimitives.ReadUInt32BigEndian(b.AsSpan(o));
     static ushort U16(byte[] b, int o) => BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(o));
@@ -185,8 +172,10 @@ public class DesSave
             if ((it.Cat == 0 || it.Cat == 0x10000000) && MaxDurability(it.Cat, it.Id) is uint mx && mx > 0 && it.Dur[0] > mx) { it.Dur[0] = mx; it.Dur[1] = 0; }
         for (int i = 0; i < EquipPtrCount; i++) m.Equip[i] = m.EquipPtr[i] == EmptyPtr ? null : m.Items.FirstOrDefault(x => x.Idx1 == m.EquipPtr[i]);
         m.loadedEquip = (Item[])m.Equip.Clone();
+        for (int i = 0; i < EquipPtrCount; i++) m.loadedEquipId[i] = m.Equip[i]?.Id ?? 0;
         m.loadedHpCur = U32(bytes, OffHpCur); m.loadedHpMax = U32(bytes, OffHpMax); m.loadedHpBase = U32(bytes, OffHpBase);
-        m.loadedMpCur = U32(bytes, OffMpCur); m.loadedMpMax = U32(bytes, OffMpMax); m.loadedMpBase = U32(bytes, OffMpBase); m.loadedStamina = U32(bytes, OffStamina);
+        m.loadedMpCur = U32(bytes, OffMpCur); m.loadedMpMax = U32(bytes, OffMpMax); m.loadedMpBase = U32(bytes, OffMpBase);
+        m.loadedStaminaCur = U32(bytes, OffStaminaCur); m.loadedStaminaMax = U32(bytes, OffStaminaMax);
         m.loadedCling = m.HasCling();
         m.SpellSlots = U32(bytes, OffSpellSlots); m.MiracleSlots = U32(bytes, OffMiracleSlots);
         for (int i = 0; i < MemMagicMax; i++) { var v = U32(bytes, OffMemMagic + 4 * i); if (v != 0xFFFFFFFF) m.MemMagic.Add(v); }
@@ -250,75 +239,56 @@ public class DesSave
         for (int n = Math.Min(a, b); n < Math.Max(a, b); n++) sum += LevelCost(n);
         return b >= a ? sum : -sum;
     }
-    public int ClassStart => Cls < Classes.Length ? Classes[Cls].Start : 1;
-    public string ClassName => Cls < Classes.Length ? Classes[Cls].Name : "Unknown class";
-    public bool IsEquipped(Item it) => it.OldIndex >= 0 && EquipPtr.Contains(it.Idx1);
+    public int ClassStart => Cls < GameData.ClassStats.Length ? GameData.ClassStats[Cls].Sum() - 80 : 1;
+    public string ClassName => Cls < ClassNames.Length ? ClassNames[Cls] : "Unknown class";
 
-    // Maximum durability of every weapon and armor row, from durability.json (made from the user's own game by DurabilityBuilder, like names.json).
+    // Maximum durability of every weapon and armor row, from the game's tables (GameData).
     // A durability is stored as a whole number and tenths (Dur[0] and Dur[1]); a new item starts at its maximum.
-    static Dictionary<uint, uint> maxDurWeapon = new(), maxDurArmor = new();
-    static bool durTried;
-    public static void ResetDurability() => durTried = false;
-    public static uint MaxDurability(uint cat, uint id)
-    {
-        if (!durTried)
-        {
-            durTried = true; maxDurWeapon = new(); maxDurArmor = new();
-            try
-            {
-                if (DurabilityBuilder.ExistingPath() is string path)
-                {
-                    using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
-                    foreach (var p in doc.RootElement.GetProperty("weapon").EnumerateObject()) maxDurWeapon[uint.Parse(p.Name)] = p.Value.GetUInt32();
-                    foreach (var p in doc.RootElement.GetProperty("armor").EnumerateObject()) maxDurArmor[uint.Parse(p.Name)] = p.Value.GetUInt32();
-                }
-            }
-            catch (Exception) { }   // no table: items keep whatever durability they have
-        }
-        return (cat == 0 ? maxDurWeapon : cat == 0x10000000 ? maxDurArmor : null)?.GetValueOrDefault(id) ?? 0;
-    }
+    public static uint MaxDurability(uint cat, uint id) => (cat == 0 ? GameData.DurWeapon : cat == 0x10000000 ? GameData.DurArmor : null)?.GetValueOrDefault(id) ?? 0;
 
     // ---- item burden
-    // What the character carries is limited by weight: 70 + 2 x Vitality (the Vitality table of the game's wiki: 86 at 8, 268 at 99). Everything carried and not
-    // equipped counts (weight x stack size); what is equipped counts toward the separate equip burden. Thomas's stockpile has no weight limit. Weights come
-    // from weights.json, made from the user's own game. The Ring of Herculean Strength's effect is not included.
-    static Dictionary<string, Dictionary<uint, float>> weights = new();
-    static bool wTried;
-    public static void ResetWeights() => wTried = false;
-    public static bool HasWeights { get { LoadWeights(); return weights.Count > 0; } }
-    static void LoadWeights()
-    {
-        if (wTried) return;
-        wTried = true; weights = new();
-        try
-        {
-            if (DurabilityBuilder.WeightsPath() is string path)
-            {
-                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
-                foreach (var sec in doc.RootElement.EnumerateObject())
-                {
-                    var d = new Dictionary<uint, float>();
-                    foreach (var p in sec.Value.EnumerateObject()) d[uint.Parse(p.Name)] = p.Value.GetSingle();
-                    weights[sec.Name] = d;
-                }
-            }
-        }
-        catch (Exception) { weights = new(); }
-    }
+    // What the character carries is limited by weight: 70 + 2 x Vitality (the Vitality table of the game's wiki: 86 at 8, 268 at 99). Everything carried counts
+    // (weight x stack size), equipped or not; the equipped weapons and armor also count toward the separate equip burden. Thomas's stockpile has no weight limit. Weights come
+    // from the game's tables (GameData). The Ring of Herculean Strength's effect is not included.
+    public static bool HasWeights => GameData.Weights.Count > 0;
     public static float WeightOf(uint cat, uint id)
     {
-        LoadWeights();
         string k = cat == 0 ? "weapon" : cat == 0x10000000 ? "armor" : cat == 0x20000000 ? "ring" : "item";
-        return weights.TryGetValue(k, out var d) && d.TryGetValue(id, out var w) ? w : 0f;
+        return GameData.Weights.TryGetValue(k, out var d) && d.TryGetValue(id, out var w) ? w : 0f;
     }
     public static float StackWeight(uint cat, uint id, uint count) => WeightOf(cat, id) * count;
-    public int MaxBurden => 70 + 2 * Math.Clamp(Stats[0], 1, 99);
-    public float Burden() => Items.Where(i => !Equip.Contains(i)).Sum(i => StackWeight(i.Cat, i.Id, i.Count));
-    // Equip burden (the second limit): the weight of the weapons and armor that are equipped (not rings, ammo or items), against 29 + Endurance.
+    // The Ring of Herculean Strength (id 100+1) raises the item burden limit by 50%, the Ring of Great Strength (id 100) the equip burden limit by 50%. The game
+    // shows the result unrounded (Endurance 42 with the ring: 71 x 1.5 = 106.5). The Ring of Uneven Scales (more item burden, less equip burden) has no amount
+    // given anywhere and is not counted.
+    // Takes an item off every slot it is in, the way the game shows an empty slot: hands get the "No Equipment" weapon,
+    // armor slots their "No Equipment" piece, the rest (ammo, rings, quick items) go empty.
+    public void Unequip(Item it)
+    {
+        for (int i = 0; i < Equip.Length; i++)
+        {
+            if (Equip[i] != it) continue;
+            Equip[i] = i < 4 ? CarriedOrNew(0, NoWeaponId) : i >= 6 && i <= 9 ? CarriedOrNew(0x10000000, NoArmorIds[i - 6]) : null;
+        }
+    }
+    Item CarriedOrNew(uint cat, uint id)
+    {
+        var x = Items.FirstOrDefault(i => i.Cat == cat && i.Id == id);
+        if (x == null) { x = NewItem(cat, id, 1); x.FromPick = true; Items.Add(x); }
+        return x;
+    }
+
+    public bool HasRing(uint id) => Equip.Any(i => IsRing(i, id));
+    public int BaseBurden => 70 + 2 * Math.Clamp(Stats[0], 1, 99);
+    public int BaseEquipBurden => 29 + Math.Clamp(Stats[2], 1, 99);
+    public float BurdenRingBonus => MaxBurden - BaseBurden;           // what the Ring of Herculean Strength adds
+    public float EquipRingBonus => MaxEquipBurden - BaseEquipBurden;  // what the Ring of Great Strength adds
+    public float MaxBurden => BaseBurden * (HasRing(101) ? 1.5f : 1f);
+    // Item burden is everything the character carries, equipped gear, ammo and rings included (checked against the game's own Item Burden figure).
+    public float Burden() => Items.Sum(i => StackWeight(i.Cat, i.Id, i.Count));
+    // Equip burden (the second limit): the weight of the weapons and armor that are equipped (not rings, arrows, bolts or items), against 29 + Endurance.
     // The game lets you wear more than that, but past the limit the character cannot sprint and rolling staggers.
-    public int MaxEquipBurden => 29 + Math.Clamp(Stats[2], 1, 99);
-    public float EquipBurden() => Equip.Where(i => i != null && (i.Cat == 0 || i.Cat == 0x10000000)).Distinct().Sum(i => WeightOf(i.Cat, i.Id));
-    public static float StorageBurden(IEnumerable<Item> box) => box.Sum(i => StackWeight(i.Cat, i.Id, i.Count));
+    public float MaxEquipBurden => BaseEquipBurden * (HasRing(100) ? 1.5f : 1f);
+    public float EquipBurden() => Equip.Where(i => i != null && (i.Cat == 0 || i.Cat == 0x10000000) && !IsAmmoId(i.Cat, i.Id)).Distinct().Sum(i => WeightOf(i.Cat, i.Id));
 
     public static Item NewItem(uint cat, uint id, uint count)
     {
@@ -333,7 +303,8 @@ public class DesSave
     //  - Body form: max HP is the base. Soul form: base x the character tendency factor (0.405 to 0.5) x 1.4 with the Cling Ring.
     //    The tendency factor is not worked out from the tendencies here; it is read back from the loaded file (the one candidate that reproduces its numbers).
     //  - Max MP is the base x 1.2 for a Silver Coronet, x 1.2 for a Silver Catalyst and x 0.5 for an Insanity Catalyst (any hand slot), rounded down.
-    //  - Stamina has no modifiers. Current HP and MP are filled up when their maximum changes, else left as they were.
+    //  - Stamina has no modifiers: the maximum (0x70) and base (0x74) are both the curve value. Current HP, MP and stamina are filled up when their maximum
+    //    changes, else left as they were. VitalValues.Stamina is the maximum.
     public readonly record struct VitalValues(uint HpCur, uint HpMax, uint HpBase, uint MpCur, uint MpMax, uint MpBase, uint Stamina);
     static readonly decimal[] SoulFormFactors = { 0.405m, 0.4275m, 0.45m, 0.475m, 0.5m };
 
@@ -372,6 +343,21 @@ public class DesSave
         return new VitalValues(hpCur, hpMax, hpBase, mpCur, mpMax, mpBase, stamina);
     }
 
+    // A full copy for the undo history. Items are new objects, and what is equipped (now, and as loaded) points at the copies, so the copy
+    // saves exactly as this one would. The original file's bytes and its parsed form are shared: nothing changes them.
+    public DesSave Snapshot()
+    {
+        var c = (DesSave)MemberwiseClone();
+        var map = new Dictionary<Item, Item>(ReferenceEqualityComparer.Instance);
+        Item Copy(Item it) { if (it == null) return null; if (!map.TryGetValue(it, out var n)) map[it] = n = it.Copy(); return n; }
+        c.Stats = (int[])Stats.Clone(); c.TendAreas = (float[])TendAreas.Clone(); c.EquipPtr = (uint[])EquipPtr.Clone();
+        c.Items = Items.Select(Copy).ToList(); c.Storage = Storage.Select(Copy).ToList();
+        c.Equip = Equip.Select(Copy).ToArray(); c.loadedEquip = loadedEquip?.Select(Copy).ToArray();
+        c.loadedEquipId = (uint[])loadedEquipId.Clone();
+        c.Spells = Spells.Select(s => s.Copy()).ToList(); c.MemMagic = new(MemMagic); c.MemMiracle = new(MemMiracle);
+        return c;
+    }
+
     public byte[] Serialize()
     {
         var o = (byte[])Orig.Clone();
@@ -384,11 +370,12 @@ public class DesSave
         lvl -= 80;
         W32(o, OffBought, (uint)Math.Max(0, lvl - ClassStart));
         W32(o, OffSouls, Math.Min(Souls, 999999999u));
-        W32(o, OffSoulMem, SoulMem);
+        W32(o, OffSoulMem, U32(Orig, OffSoulMem));   // soul memory is never changed in the file: SoulMem is only the estimate the window shows
         var v = Vitals();
         W32(o, OffHpCur, v.HpCur); W32(o, OffHpMax, v.HpMax); W32(o, OffHpBase, v.HpBase);
         W32(o, OffMpCur, v.MpCur); W32(o, OffMpMax, v.MpMax); W32(o, OffMpBase, v.MpBase);
-        for (int k = 0; k < 3; k++) W32(o, OffStamina + 4 * k, v.Stamina);
+        W32(o, OffStaminaCur, v.Stamina != loadedStaminaMax ? v.Stamina : loadedStaminaCur);
+        W32(o, OffStaminaMax, v.Stamina); W32(o, OffStaminaBase, v.Stamina);
         o[OffCls] = (byte)Cls;
         for (int i = 0; i < NameChars; i++) W16(o, OffName + i * 2, i < (Name ?? "").Length ? (ushort)Name[i] : (ushort)0);
         WF(o, OffTendChar, TendChar);
@@ -417,12 +404,13 @@ public class DesSave
         for (int i = 0; i < EquipPtrCount; i++)
         {
             int k = Equip[i] == null ? -1 : Items.IndexOf(Equip[i]);
-            if (k >= 0) { W32(o, OffEquipPtr + 4 * i, (uint)k); W32(o, OffEquipId + 4 * i, Equip[i] == loadedEquip[i] ? U32(Orig, OffEquipId + 4 * i) : Equip[i].Id); }
+            // The loaded id word is kept only for the same item with the same id (an upgrade changes Id in place); anything else gets the item's id.
+            if (k >= 0) { W32(o, OffEquipPtr + 4 * i, (uint)k); W32(o, OffEquipId + 4 * i, Equip[i] == loadedEquip[i] && Equip[i].Id == loadedEquipId[i] ? U32(Orig, OffEquipId + 4 * i) : Equip[i].Id); }
             else if (EquipPtr[i] != EmptyPtr) { W32(o, OffEquipPtr + 4 * i, EmptyPtr); W32(o, OffEquipId + 4 * i, EmptyPtr); }
         }
         if (StorageChanged) WriteStorage(o);
         W32(o, OffSpellSlots, SpellSlots); W32(o, OffMiracleSlots, MiracleSlots);
-        var origP = Parse(Orig);
+        var origP = Original();
         if (!origP.MemMagic.SequenceEqual(MemMagic) || !origP.MemMiracle.SequenceEqual(MemMiracle))
         {
             if (MemMagic.Count > MemMagicMax || MemMiracle.Count > MemMiracleMax) throw new InvalidOperationException("Too many memorized spells.");
@@ -473,37 +461,60 @@ public class DesSave
         W32(o, OffStorageWord, (uint)Math.Max(storageWord, Storage.Count));
     }
 
+    // The file as loaded, parsed once. Orig is not edited after loading, but the field can be pointed at other bytes (the version history does), so the
+    // cached copy is tied to the array it came from. Read only: nothing may change the returned object.
+    DesSave Original()
+    {
+        if (origParsed == null || !ReferenceEquals(origParsedFrom, Orig)) { origParsed = Parse(Orig); origParsedFrom = Orig; }
+        return origParsed;
+    }
+
+    // Each record keyed by its place in the loaded table (OldIndex). Places are unique within one parse; the first one wins anyway, as FirstOrDefault did.
+    static Dictionary<int, Item> ByOldIndex(List<Item> list)
+    {
+        var d = new Dictionary<int, Item>(list.Count);
+        foreach (var it in list) d.TryAdd(it.OldIndex, it);
+        return d;
+    }
+
     public List<string> Changes(Func<Item, string> itemName)
     {
-        var o = Parse(Orig); var c = new List<string>();
+        var o = Original(); var c = new List<string>();
         if (o.Name != Name) c.Add($"Name: {o.Name} -> {Name}");
         if (o.Cls != Cls) c.Add($"Class: {o.ClassName} -> {ClassName}");
         for (int i = 0; i < 8; i++) if (o.Stats[i] != Stats[i]) c.Add($"{StatNames[i]}: {o.Stats[i]} -> {Stats[i]}");
         if (o.Level != Level) c.Add($"Soul Level: {o.Level} -> {Level}");
         if (o.Souls != Souls) c.Add($"Souls: {o.Souls:N0} -> {Souls:N0}");
-        if (o.SoulMem != SoulMem) c.Add($"Soul memory: {o.SoulMem:N0} -> {SoulMem:N0}");
+        // (Soul memory is not listed: it is never written to the file.)
         if (o.TendChar != TendChar) c.Add($"Character tendency: {o.TendChar:0.##} -> {TendChar:0.##}");
         for (int i = 0; i < TendAreaCount; i++) if (o.TendAreas[i] != TendAreas[i]) c.Add($"{TendNames[i]} tendency: {o.TendAreas[i]:0.##} -> {TendAreas[i]:0.##}");
         var vt = Vitals();
-        bool vitalsChanged = vt.HpMax != o.loadedHpMax || vt.MpMax != o.loadedMpMax || vt.Stamina != o.loadedStamina;
-        foreach (var it in o.Items) if (!Items.Any(x => x.OldIndex == it.OldIndex)) c.Add("Removed: " + itemName(it));
+        bool vitalsChanged = vt.HpMax != o.loadedHpMax || vt.MpMax != o.loadedMpMax || vt.Stamina != o.loadedStaminaMax;
+        var nowItems = new HashSet<int>(Items.Select(x => x.OldIndex));
+        var oldItems = ByOldIndex(o.Items);
+        foreach (var it in o.Items) if (!nowItems.Contains(it.OldIndex)) c.Add("Removed: " + itemName(it));
         foreach (var it in Items)
         {
             if (it.IsNew) c.Add($"Added: {itemName(it)} x{it.Count}");
-            else { var old = o.Items.FirstOrDefault(x => x.OldIndex == it.OldIndex); if (old != null && old.Count != it.Count) c.Add($"Count: {itemName(it)} {old.Count} -> {it.Count}"); if (old != null && old.Id != it.Id) c.Add($"Changed: {itemName(old)} -> {itemName(it)}"); }
+            else { var old = oldItems.GetValueOrDefault(it.OldIndex); if (old != null && old.Count != it.Count) c.Add($"Count: {itemName(it)} {old.Count} -> {it.Count}"); if (old != null && old.Id != it.Id) c.Add($"Changed: {itemName(old)} -> {itemName(it)}"); }
         }
         if (o.SpellSlots != SpellSlots) c.Add($"Spell slots: {o.SpellSlots} -> {SpellSlots}");
         if (o.MiracleSlots != MiracleSlots) c.Add($"Miracle slots: {o.MiracleSlots} -> {MiracleSlots}");
-        foreach (var s in o.Spells) if (!Spells.Any(x => x.Id == s.Id)) c.Add("Spell removed: " + SpellName(s.Id));
-        foreach (var s in Spells) if (!o.Spells.Any(x => x.Id == s.Id)) c.Add("Spell added: " + SpellName(s.Id) + " (" + Spell.StatusNames[Math.Min(s.Status, 3u)] + ")");
-        foreach (var s in Spells) { var os = o.Spells.FirstOrDefault(x => x.Id == s.Id); if (os != null && os.Status != s.Status) c.Add($"Spell status: {SpellName(s.Id)} {Spell.StatusNames[Math.Min(os.Status, 3u)]} -> {Spell.StatusNames[Math.Min(s.Status, 3u)]}"); }
+        var nowSpells = new HashSet<uint>(Spells.Select(x => x.Id));
+        var oldSpells = new Dictionary<uint, Spell>();
+        foreach (var s in o.Spells) oldSpells.TryAdd(s.Id, s);   // the first record of an id, as FirstOrDefault picked
+        foreach (var s in o.Spells) if (!nowSpells.Contains(s.Id)) c.Add("Spell removed: " + SpellName(s.Id));
+        foreach (var s in Spells) if (!oldSpells.ContainsKey(s.Id)) c.Add("Spell added: " + SpellName(s.Id) + " (" + Spell.StatusNames[Math.Min(s.Status, 3u)] + ")");
+        foreach (var s in Spells) { var os = oldSpells.GetValueOrDefault(s.Id); if (os != null && os.Status != s.Status) c.Add($"Spell status: {SpellName(s.Id)} {Spell.StatusNames[Math.Min(os.Status, 3u)]} -> {Spell.StatusNames[Math.Min(s.Status, 3u)]}"); }
         foreach (var id in MemMagic.Concat(MemMiracle)) if (!o.MemMagic.Contains(id) && !o.MemMiracle.Contains(id)) c.Add("Memorized: " + SpellName(id));
         foreach (var id in o.MemMagic.Concat(o.MemMiracle)) if (!MemMagic.Contains(id) && !MemMiracle.Contains(id)) c.Add("No longer memorized: " + SpellName(id));
-        foreach (var it in o.Storage) if (!Storage.Any(x => x.OldIndex == it.OldIndex)) c.Add("Stockpile, removed: " + itemName(it) + (it.Count > 1 ? " x" + it.Count : ""));
+        var nowStorage = new HashSet<int>(Storage.Select(x => x.OldIndex));
+        var oldStorage = ByOldIndex(o.Storage);
+        foreach (var it in o.Storage) if (!nowStorage.Contains(it.OldIndex)) c.Add("Stockpile, removed: " + itemName(it) + (it.Count > 1 ? " x" + it.Count : ""));
         foreach (var it in Storage)
         {
             if (it.OldIndex < 0) { c.Add($"Stockpile, added: {itemName(it)}{(it.Count > 1 ? " x" + it.Count : "")}"); continue; }
-            var old = o.Storage.FirstOrDefault(x => x.OldIndex == it.OldIndex);
+            var old = oldStorage.GetValueOrDefault(it.OldIndex);
             if (old != null && old.Count != it.Count) c.Add($"Stockpile, count: {itemName(it)} {old.Count} -> {it.Count}");
         }
         var oe = o.Equip;
@@ -517,7 +528,7 @@ public class DesSave
         {
             if (vt.HpMax != o.loadedHpMax) c.Add($"Max HP: {o.loadedHpMax:N0} -> {vt.HpMax:N0}");
             if (vt.MpMax != o.loadedMpMax) c.Add($"Max MP: {o.loadedMpMax:N0} -> {vt.MpMax:N0}");
-            if (vt.Stamina != o.loadedStamina) c.Add($"Stamina: {o.loadedStamina:N0} -> {vt.Stamina:N0}");
+            if (vt.Stamina != o.loadedStaminaMax) c.Add($"Stamina: {o.loadedStaminaMax:N0} -> {vt.Stamina:N0}");
         }
         return c;
     }

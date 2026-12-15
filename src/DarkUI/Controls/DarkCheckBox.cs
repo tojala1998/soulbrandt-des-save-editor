@@ -216,7 +216,7 @@ namespace DarkUI.Controls
             if (_spacePressed)
                 return;
 
-            var location = Cursor.Position;
+            var location = PointToClient(Cursor.Position);   // screen -> client, to compare with ClientRectangle
 
             if (!ClientRectangle.Contains(location))
                 SetControlState(DarkControlState.Normal);
@@ -235,7 +235,7 @@ namespace DarkUI.Controls
 
             _spacePressed = false;
 
-            var location = Cursor.Position;
+            var location = PointToClient(Cursor.Position);   // screen -> client, to compare with ClientRectangle
 
             if (!ClientRectangle.Contains(location))
                 SetControlState(DarkControlState.Normal);
@@ -262,7 +262,7 @@ namespace DarkUI.Controls
             {
                 _spacePressed = false;
 
-                var location = Cursor.Position;
+                var location = PointToClient(Cursor.Position);   // screen -> client, to compare with ClientRectangle
 
                 if (!ClientRectangle.Contains(location))
                     SetControlState(DarkControlState.Normal);
@@ -280,7 +280,7 @@ namespace DarkUI.Controls
             var g = e.Graphics;
             var rect = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height);
 
-            var size = Consts.CheckBoxSize;
+            var size = Consts.CheckSize(this);
 
             var textColor = Colors.LightText;
             var borderColor = Colors.LightText;
@@ -334,15 +334,31 @@ namespace DarkUI.Controls
 
             using (var b = new SolidBrush(textColor))
             {
-                var stringFormat = new StringFormat
-                {
-                    LineAlignment = StringAlignment.Center,
-                    Alignment = StringAlignment.Near
-                };
-
                 var modRect = new Rectangle(size + 4, 0, rect.Width - size, rect.Height);
-                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.DrawString(Text, Font, b, modRect, stringFormat);
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.DrawString(Text, Font, b, modRect, _textFormat);
             }
+        }
+
+        // One line, vertically centred; NoWrap so a box a pixel too narrow clips the end instead of dropping a word to an invisible second line.
+        private static readonly StringFormat _textFormat = new StringFormat
+        {
+            LineAlignment = StringAlignment.Center,
+            Alignment = StringAlignment.Near,
+            FormatFlags = StringFormatFlags.NoWrap
+        };
+
+        // The base size comes from the system check glyph, but the box is drawn CheckSize wide (zoomed) and the text starts at CheckSize + 4,
+        // so at high zoom AutoSize would clip the text. Size it from what OnPaint actually draws.
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            var size = Consts.CheckSize(this);
+            var text = string.IsNullOrEmpty(Text) ? Size.Empty
+                : TextRenderer.MeasureText(Text, Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+
+            var width = size + 4 + text.Width + Padding.Horizontal;
+            var height = Math.Max(size + 2, Math.Max(text.Height, Font.Height)) + Padding.Vertical;
+
+            return new Size(width, height);
         }
 
         #endregion

@@ -5,6 +5,9 @@ obj/
 Backups/
 # generated from a user's own copy of the game; never commit
 names.json
+gamedata.json
+durability.json
+weights.json
 # save files
 *USER.DAT
 *.editor-tmp

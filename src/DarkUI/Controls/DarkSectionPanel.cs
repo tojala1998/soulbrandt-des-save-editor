@@ -44,10 +44,13 @@ namespace DarkUI.Controls
                      ControlStyles.ResizeRedraw |
                      ControlStyles.UserPaint, true);
 
-            base.Padding = new Padding(1, Consts.HeaderHeight, 1, 1);
+            base.Padding = new Padding(1, Consts.HeaderSize(this), 1, 1);
         }
 
-        public void ApplyZoom() { base.Padding = new Padding(1, Consts.HeaderHeight, 1, 1); Invalidate(); }
+        public void ApplyZoom() { base.Padding = new Padding(1, Consts.HeaderSize(this), 1, 1); Invalidate(); }
+
+        // Runs the box's Resize handlers again (what its owner hooked there places the box's contents), without a size change.
+        public void Relayout() { OnResize(System.EventArgs.Empty); }
 
         #endregion
 
@@ -97,14 +100,14 @@ namespace DarkUI.Controls
 
             using (var b = new SolidBrush(bgColor))
             {
-                var bgRect = new Rectangle(0, 0, rect.Width, Consts.HeaderHeight);
+                var bgRect = new Rectangle(0, 0, rect.Width, Consts.HeaderSize(this));
                 g.FillRectangle(b, bgRect);
             }
 
             using (var p = new Pen(darkColor))
             {
                 g.DrawLine(p, rect.Left, 0, rect.Right, 0);
-                g.DrawLine(p, rect.Left, Consts.HeaderHeight - 1, rect.Right, Consts.HeaderHeight - 1);
+                g.DrawLine(p, rect.Left, Consts.HeaderSize(this) - 1, rect.Right, Consts.HeaderSize(this) - 1);
             }
 
             using (var p = new Pen(lightColor))
@@ -116,7 +119,7 @@ namespace DarkUI.Controls
 
             using (var b = new SolidBrush(Colors.LightText))
             {
-                var textRect = new Rectangle(xOffset, 0, rect.Width - 4 - xOffset, Consts.HeaderHeight);
+                var textRect = new Rectangle(xOffset, 0, rect.Width - 4 - xOffset, Consts.HeaderSize(this));
 
                 var format = new StringFormat
                 {

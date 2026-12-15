@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- SDK-style project for RobinPerris/DarkUI (MIT, see LICENSE) so it builds with the .NET 8 SDK. Config/Colors.cs is modified: the palette is a near-black theme with red selection. Everything else is as upstream. -->
+  <!-- SDK-style project for RobinPerris/DarkUI (MIT, see LICENSE) so it builds with the .NET 8 SDK. Changed from upstream: a near-black palette with red selection (Config/Colors.cs); per-window scaling (Config/Consts.cs IZoomHost and the controls that use it); bug fixes and faster list filling (THIRD-PARTY-NOTICES.md); and only the controls the editor uses are kept (docking, tree view, menus, tool strips and their icons were removed). -->
   <PropertyGroup>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>

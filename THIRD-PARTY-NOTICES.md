@@ -5,7 +5,12 @@
 - Source: https://github.com/RobinPerris/DarkUI
 - Author: Robin Perris
 - License: MIT (full text in `src/DarkUI/LICENSE`)
-- Changes: an SDK-style `DarkUI.csproj` so it builds with the .NET 8 SDK, and a modified palette in `Config/Colors.cs` (near-black theme, red selection). Everything else is as upstream.
+- Changes:
+  - an SDK-style `DarkUI.csproj` so it builds with the .NET 8 SDK;
+  - a modified palette in `Config/Colors.cs` (near-black theme, red selection);
+  - per-window scaling: each window says its zoom (`IZoomHost` in `Config/Consts.cs`) and the controls size their scrollbars, check boxes and headers from it;
+  - fixes and speed-ups in the controls kept: list view (one-pass `SetItems`, selection after rows are removed, cached fonts), scroll bars (no negative scroll, wheel ignored when nothing scrolls, arrow-button repeat), cached arrow images in scroll bars, spinners and combo boxes, hover detection in buttons and check boxes, check-box sizing, timer disposal;
+  - only what the editor uses is kept: the docking system, tree view, dropdown list, radio button, group box, separator, title, status/tool/menu strips, context menu, renderers, collections, extensions, the Win32 helpers and their icons were removed.
 
 ## References (nothing copied)
 
@@ -15,10 +20,8 @@
 
 ## Data
 
-`data/weapon-max-levels.json` holds numbers (maximum upgrade level per weapon family and path) compiled from the Fextralife and wikidot Demon's Souls wikis. Spell slot costs in `src/SaveEditor/DesSave.cs` come from the Fextralife wiki. Only facts are used; no wiki text is reproduced. The wikidot wiki is licensed CC BY-SA 3.0; the Fextralife wiki asserts its own terms.
+A few numbers are built into the editor because the game keeps them in its program, not in its data tables. They are public wiki facts, checked against real save files: the stamina each Endurance level gives (`src/SaveEditor/DesCurves.cs`, Japanese Seesaa Demon's Souls wiki; it also matches what the game's program computes), the Intelligence and Faith levels that earn spell slots (`src/SaveEditor/DesSave.cs`, Fextralife; also matches the game's program), the item burden and equip load limits (70 + 2 x Vitality, 29 + Endurance) and the effects of rings, catalysts and soul form on HP, MP and those limits. Only facts are used; no wiki text is reproduced.
 
 ## Game content
 
-*Demon's Souls* and its item and spell names belong to their owners. This repository contains no game data; `names.json` is generated locally, on first run, from the user's own copy of the game.
-
-The class starting stats and the spell slot breakpoints (Intelligence and Faith) in `src/SaveEditor/DesSave.cs` also come from the Fextralife wiki and were checked against real save files. Only the numbers are used.
+*Demon's Souls* and its item and spell names belong to their owners. This repository and its releases contain no game data. `names.json` and `gamedata.json` (upgrade limits, durability, weights, class starting stats, spell slot costs and sort order, armor body types, item flags, the HP and MP curves) are generated locally, on first run, from the user's own copy of the game, and the editor does not run without one.

@@ -100,7 +100,8 @@ namespace DarkUI.Controls
         private void DarkNumericUpDown_Paint(object sender, PaintEventArgs e)
         {
             var g = e.Graphics;
-            var rect = e.ClipRectangle;
+            // Lay the arrows out on the whole button strip, not the clip rectangle (a partial repaint has a smaller clip).
+            var rect = Controls[0].ClientRectangle;
 
             var fillColor = Colors.HeaderBackground;
 
@@ -114,19 +115,21 @@ namespace DarkUI.Controls
             var upArea = new Rectangle(0, 0, rect.Width, rect.Height / 2);
             var upHot = upArea.Contains(mousePos);
 
-            var upIcon = upHot ? ScrollIcons.scrollbar_arrow_small_hot : ScrollIcons.scrollbar_arrow_small_standard;
+            var upState = upHot ? ArrowIconCache.Hot : ArrowIconCache.Standard;
             if (upHot && _mouseDown)
-                upIcon = ScrollIcons.scrollbar_arrow_small_clicked;
+                upState = ArrowIconCache.Clicked;
 
-            upIcon.RotateFlip(RotateFlipType.RotateNoneFlipY);
+            var upIcon = ArrowIconCache.Small(upState, ArrowIconCache.Up);   // cached and already flipped
             g.DrawImageUnscaled(upIcon, (upArea.Width / 2) - (upIcon.Width / 2), (upArea.Height / 2) - (upIcon.Height / 2));
 
             var downArea = new Rectangle(0, rect.Height / 2, rect.Width, rect.Height / 2);
             var downHot = downArea.Contains(mousePos);
 
-            var downIcon = downHot ? ScrollIcons.scrollbar_arrow_small_hot : ScrollIcons.scrollbar_arrow_small_standard;
+            var downState = downHot ? ArrowIconCache.Hot : ArrowIconCache.Standard;
             if (downHot && _mouseDown)
-                downIcon = ScrollIcons.scrollbar_arrow_small_clicked;
+                downState = ArrowIconCache.Clicked;
+
+            var downIcon = ArrowIconCache.Small(downState, ArrowIconCache.Down);
 
             g.DrawImageUnscaled(downIcon, (downArea.Width / 2) - (downIcon.Width / 2), downArea.Top + (downArea.Height / 2) - (downIcon.Height / 2));
         }

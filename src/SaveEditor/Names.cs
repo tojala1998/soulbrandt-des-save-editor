@@ -17,40 +17,26 @@ public class Names
             foreach (var kv in cat.Value.EnumerateObject()) d[uint.Parse(kv.Name)] = kv.Value.GetString();
             n.tables[cat.Name] = d;
         }
+        // Families whose game text swaps two blocks: offsets 1..5 are their Crushing +1..+5 and 21..30 their own +1..+10 (Mace, Morning Star,
+        // Iron Knuckles). The editor shows them like every other weapon: Normal +0..+10, and Crushing as one more path.
+        shifted.Clear();
+        var w = n.Table("weapons");
+        foreach (var b in w.Keys.Where(k => k % 100 == 0))
+            if (w.TryGetValue(b + 1, out var c1) && c1.StartsWith("Crushing ") && w.TryGetValue(b + 21, out var n1) && n1 == w[b] + "+1") shifted.Add(b / 100);
         return n;
     }
 
     public static string KeyFor(uint cat) => DesSave.Cats.Where(c => c.Code == cat).Select(c => c.Key).DefaultIfEmpty("unknown").First();
     public Dictionary<uint, string> Table(string key) => tables.TryGetValue(key, out var t) ? t : new();
-    // Optional researched data: real max upgrade level per weapon family (the game text lists levels that can't be reached).
-    readonly Dictionary<uint, (int? Normal, Dictionary<int, int> Paths)> maxLv = new();
-    readonly HashSet<uint> oddLayout = new(); // Mace, Morning Star, Iron Knuckles: their game-text layout differs, so the researched limits are not applied
-    public bool HasMaxData => maxLv.Count > 0;
-    public void LoadMaxLevels(string path)
-    {
-        if (!File.Exists(path)) return;
-        using var doc = JsonDocument.Parse(File.ReadAllText(path));
-        foreach (var f in doc.RootElement.EnumerateObject())
-        {
-            int? nm = f.Value.TryGetProperty("normalMax", out var n) && n.ValueKind == JsonValueKind.Number ? n.GetInt32() : null;
-            var paths = new Dictionary<int, int>();
-            if (f.Value.TryGetProperty("paths", out var ps) && ps.ValueKind == JsonValueKind.Object)
-                foreach (var p in ps.EnumerateObject()) if (p.Value.ValueKind == JsonValueKind.Number) paths[int.Parse(p.Name)] = p.Value.GetInt32();
-            maxLv[uint.Parse(f.Name) / 100] = (nm, paths);
-            if (f.Value.TryGetProperty("normalIdOffset", out _)) oddLayout.Add(uint.Parse(f.Name) / 100);
-        }
-    }
-    bool WithinMax(uint id)
-    {
-        uint fam = id / 100; int off = (int)(id % 100);
-        if (!maxLv.TryGetValue(fam, out var d) || oddLayout.Contains(fam)) return true;
-        int p = PathOf(off), l = LevelOf(off);
-        if (p == 0) return d.Normal == null || l <= d.Normal;
-        return d.Paths.TryGetValue(p, out var m) && l <= m;
-    }
+    // The game text lists weapon levels that can't be reached; the game's own tables (GameData.Weapons) say which really exist.
+    static bool WithinMax(uint id) => GameData.Weapons.Contains(id);
     static bool Ascii(string s) => s.All(c => c < 128);
-    // Entries with Japanese (debug/unused) text are not real in-game items, so they count as not existing.
-    public bool Has(uint cat, uint id) => Table(KeyFor(cat)).TryGetValue(id, out var s) && Ascii(s) && (cat != 0 || WithinMax(id));
+    // Entries with Japanese (debug/unused) text are not real in-game items, so they count as not existing. Nor does ring 0
+    // ("Test Skill 0"): a developer name only, the game's ring data has no ring 0 (its rings start at 100). Nor do the goods the game's item
+    // table doesn't have (6, "Execution Grounds Key") or the developers' test materials ("Shard of Bronze_test1" and the like).
+    static bool Real(string key, uint id, string s) => Ascii(s) && !(key == "accessories" && id == 0) && !(key == "goods" && id == 6)
+        && !s.Contains("_test", StringComparison.OrdinalIgnoreCase);
+    public bool Has(uint cat, uint id) => Table(KeyFor(cat)).TryGetValue(id, out var s) && Real(KeyFor(cat), id, s) && (cat != 0 || WithinMax(id));
     public string Name(uint cat, uint id)
     {
         if (!Table(KeyFor(cat)).TryGetValue(id, out var s)) return "#" + id;
@@ -65,16 +51,27 @@ public class Names
     public bool Aliased(uint family)
     {
         var w = Table("weapons"); uint b = family * 100;
-        return w.ContainsKey(b) && w.TryGetValue(b + 1, out var n1) && n1.StartsWith("Crushing") && !w.ContainsKey(b + 6) && !w[b].StartsWith("Crushing");
+        // (not Club, Mace, Morning Star and the like: they have other paths from offset 11, so their "Crushing" really is the Crushing path)
+        return w.ContainsKey(b) && w.TryGetValue(b + 1, out var n1) && n1.StartsWith("Crushing") && !w.ContainsKey(b + 6) && !w.ContainsKey(b + 11) && !w[b].StartsWith("Crushing");
     }
-    public static int PathOf(int off) => off <= 10 ? 0 : off / 10;
-    public static int LevelOf(int off) => off <= 10 ? off : off % 10;
-    public static uint IdFor(uint family, int path, int level) => family * 100 + (uint)(path == 0 ? level : path * 10 + level);
+    static readonly HashSet<uint> shifted = new();
+    public static int PathOf(uint fam, int off)
+    {
+        if (shifted.Contains(fam)) { if (off >= 1 && off <= 10) return 2; if (off >= 21 && off <= 30) return 0; }
+        return off <= 10 ? 0 : off / 10;
+    }
+    public static int LevelOf(uint fam, int off) => shifted.Contains(fam) && off >= 21 && off <= 30 ? off - 20 : off <= 10 ? off : off % 10;
+    public static uint IdFor(uint family, int path, int level)
+    {
+        int off = path == 0 ? level : path * 10 + level;
+        if (shifted.Contains(family)) { if (path == 0 && level > 0) off = 20 + level; else if (path == 2) off = level == 0 ? 20 : level; }
+        return family * 100 + (uint)off;
+    }
 
     public List<int> PathsOf(uint family)
     {
         var w = Table("weapons"); var paths = new SortedSet<int>();
-        for (int off = 0; off < 100; off++) if (Has(0, family * 100 + (uint)off)) paths.Add(PathOf(off));
+        for (int off = 0; off < 100; off++) if (Has(0, family * 100 + (uint)off)) paths.Add(PathOf(family, off));
         return paths.ToList();
     }
 
@@ -96,7 +93,7 @@ public class Names
     public IEnumerable<KeyValuePair<uint, string>> BaseItems(string key)
     {
         var t = Table(key);
-        if (key != "weapons") return t.Where(k => Ascii(k.Value)).OrderBy(k => k.Value, StringComparer.OrdinalIgnoreCase);
+        if (key != "weapons") return t.Where(k => Real(key, k.Key, k.Value)).OrderBy(k => k.Value, StringComparer.OrdinalIgnoreCase);
         return t.Where(k => !System.Text.RegularExpressions.Regex.IsMatch(k.Value, @"\+\d+$") && k.Key > 2 && Ascii(k.Value))
                 .OrderBy(k => k.Key).GroupBy(k => k.Key / 100).Select(g => g.First())
                 .OrderBy(k => k.Value, StringComparer.OrdinalIgnoreCase);

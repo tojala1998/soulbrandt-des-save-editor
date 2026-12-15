@@ -61,34 +61,6 @@ public static class NamesBuilder
         return list;
     }
 
-    // The game keeps copies of the files it uses under hdd1/cache (hashed names). One of them is the item text archive.
-    // Soulbrandt clears and refills this cache each time the game starts, so it is a fallback for when the game folder is gone.
-    public static Found FindInCache(string dataFolder)
-    {
-        foreach (var cache in new[] { Path.Combine(dataFolder, "hdd1", "cache"), Path.Combine(dataFolder, "setup-data", "hdd1", "cache"), Path.Combine(dataFolder, "cache") })
-        {
-            if (!Directory.Exists(cache)) continue;
-            var opt = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 3, IgnoreInaccessible = true };
-            foreach (var f in Directory.EnumerateFiles(cache, "*", opt))
-            {
-                try
-                {
-                    var len = new FileInfo(f).Length; if (len < 20_000 || len > 8_000_000) continue;
-                    var head = new byte[4]; using (var s = File.OpenRead(f)) if (s.Read(head, 0, 4) < 4) continue;
-                    bool bnd = head[0] == 'B' && head[1] == 'N' && head[2] == 'D', dcx = head[0] == 'D' && head[1] == 'C' && head[2] == 'X';
-                    if (!bnd && !dcx) continue;
-                    Read(f);   // throws unless it holds the item text
-                    return new Found(f, "Soulbrandt's cache");
-                }
-                catch (Exception) { }
-            }
-        }
-        return null;
-    }
-
-    // A folder the user picked: a game folder (PS3_GAME inside), or Soulbrandt's own data folder.
-    public static Found FindAnywhere(string folder) => FindItemText(folder) ?? FindInCache(folder);
-
     // Finds the item text archive under a game folder (the folder with PS3_GAME in it, PS3_GAME, USRDIR or msg itself).
     public static Found FindItemText(string folder)
     {

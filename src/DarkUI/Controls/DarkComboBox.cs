@@ -39,12 +39,27 @@ namespace DarkUI.Controls
             base.DropDownStyle = ComboBoxStyle.DropDownList;
         }
 
+        // Shared by every combo box: text drawn on one line, cut with an ellipsis.
+        private static readonly StringFormat _textFormat = new StringFormat
+        {
+            LineAlignment = StringAlignment.Center,
+            Alignment = StringAlignment.Near,
+            FormatFlags = StringFormatFlags.NoWrap,
+            Trimming = StringTrimming.EllipsisCharacter
+        };
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
-                _buffer = null;
+                DropBuffer();
 
             base.Dispose(disposing);
+        }
+
+        private void DropBuffer()
+        {
+            _buffer?.Dispose();
+            _buffer = null;
         }
 
         protected override void OnTabStopChanged(EventArgs e)
@@ -98,19 +113,23 @@ namespace DarkUI.Controls
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            _buffer = null;
+            DropBuffer();
             Invalidate();
         }
 
         protected override void OnEnabledChanged(EventArgs e)
         {
             base.OnEnabledChanged(e);
-            _buffer = null;
+            DropBuffer();
             Invalidate();
         }
 
         private void PaintCombobox()
         {
+            // A zero-sized box (minimised, collapsed by layout) has nothing to paint, and new Bitmap(0, h) throws.
+            if (ClientRectangle.Width <= 0 || ClientRectangle.Height <= 0)
+                return;
+
             if (_buffer == null)
                 _buffer = new Bitmap(ClientRectangle.Width, ClientRectangle.Height);
 
@@ -144,7 +163,7 @@ namespace DarkUI.Controls
                     g.DrawRectangle(p, modRect);
                 }
 
-                var icon = ScrollIcons.scrollbar_arrow_hot;
+                var icon = ArrowIconCache.Large(ArrowIconCache.Hot, ArrowIconCache.Down);   // cached: no new Bitmap per paint
                 if (Enabled)
                     g.DrawImageUnscaled(icon,
                                         rect.Right - icon.Width - (Consts.Padding / 2),
@@ -161,15 +180,7 @@ namespace DarkUI.Controls
                                                 rect.Width - icon.Width - (Consts.Padding / 2) - (padding * 2),
                                                 rect.Height - (padding * 2));
 
-                    var stringFormat = new StringFormat
-                    {
-                        LineAlignment = StringAlignment.Center,
-                        Alignment = StringAlignment.Near,
-                        FormatFlags = StringFormatFlags.NoWrap,
-                        Trimming = StringTrimming.EllipsisCharacter
-                    };
-
-                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.DrawString(text, Font, b, modRect, stringFormat);
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.DrawString(text, Font, b, modRect, _textFormat);
                 }
             }
         }
@@ -178,6 +189,9 @@ namespace DarkUI.Controls
         {
             if (_buffer == null)
                 PaintCombobox();
+
+            if (_buffer == null)
+                return;
 
             var g = e.Graphics;
             g.DrawImageUnscaled(_buffer, Point.Empty);
@@ -191,9 +205,8 @@ namespace DarkUI.Controls
             var textColor = Colors.LightText;
             var fillColor = Colors.LightBackground;
 
-            if ((e.State & DrawItemState.Selected) == DrawItemState.Selected ||
-                (e.State & DrawItemState.Focus) == DrawItemState.Focus ||
-                (e.State & DrawItemState.NoFocusRect) != DrawItemState.NoFocusRect)
+            // Only the selected row is highlighted (the old NoFocusRect test lit every row whenever keyboard cues were shown).
+            if ((e.State & DrawItemState.Selected) == DrawItemState.Selected)
                 fillColor = Colors.BlueSelection;
 
             using (var b = new SolidBrush(fillColor))
@@ -214,15 +227,7 @@ namespace DarkUI.Controls
                         rect.Width - (padding * 2),
                         rect.Height - (padding * 2));
 
-                    var stringFormat = new StringFormat
-                    {
-                        LineAlignment = StringAlignment.Center,
-                        Alignment = StringAlignment.Near,
-                        FormatFlags = StringFormatFlags.NoWrap,
-                        Trimming = StringTrimming.EllipsisCharacter
-                    };
-
-                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.DrawString(text, Font, b, modRect, stringFormat);
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.DrawString(text, Font, b, modRect, _textFormat);
                 }
             }
         }

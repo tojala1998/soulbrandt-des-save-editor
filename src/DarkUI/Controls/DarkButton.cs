@@ -234,7 +234,7 @@ namespace DarkUI.Controls
             if (_spacePressed)
                 return;
 
-            var location = Cursor.Position;
+            var location = PointToClient(Cursor.Position);   // screen -> client, to compare with ClientRectangle
 
             if (!ClientRectangle.Contains(location))
                 SetButtonState(DarkControlState.Normal);
@@ -253,7 +253,7 @@ namespace DarkUI.Controls
 
             _spacePressed = false;
 
-            var location = Cursor.Position;
+            var location = PointToClient(Cursor.Position);   // screen -> client, to compare with ClientRectangle
 
             if (!ClientRectangle.Contains(location))
                 SetButtonState(DarkControlState.Normal);
@@ -280,7 +280,7 @@ namespace DarkUI.Controls
             {
                 _spacePressed = false;
 
-                var location = Cursor.Position;
+                var location = PointToClient(Cursor.Position);   // screen -> client, to compare with ClientRectangle
 
                 if (!ClientRectangle.Contains(location))
                     SetButtonState(DarkControlState.Normal);

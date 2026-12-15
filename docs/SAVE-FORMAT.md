@@ -11,7 +11,7 @@ Where a field matches what Wulf2k's [DeS-SaveEdit](https://github.com/Wulf2k/DeS
 | `0x04` / `0x05` | byte | world / block (where the character is) |
 | `0x50` / `0x54` / `0x58` | 3 × u32 | HP: current, maximum now, base maximum (see "Max HP, MP and stamina" below) |
 | `0x5C` / `0x60` / `0x64` | 3 × u32 | MP: current, maximum now, base maximum |
-| `0x6C`, `0x70`, `0x74` | 3 × u32 | stamina (the same number three times) |
+| `0x6C` / `0x70` / `0x74` | 3 × u32 | stamina: current, maximum, base maximum (a played co-op save has 63, 97, 97; a rested character shows the same number three times) |
 | `0x7C + 8·i` and `+4` | 2 × u32 | stat *i*, stored twice (base, current). Order: VIT, INT, END, STR, DEX, MAG, FAI, LCK |
 | `0xBC` | u32 | souls held |
 | `0xC8` | u32 | soul memory (see below) |
@@ -43,11 +43,11 @@ An empty slot holds a real "No Equipment" item, not a blank: weapon 100300, head
 |---|---|
 | `0x2D4` | record count (mirrored at `0x10360`). Not a prefix length: a table the game wrote has unused records (category `0xFFFFFFFF`) among the used ones and used records after the count, so the editor reads all 2048 places; a PS3 sample also had a count (22) and a mirror (55) that disagree with the 48 used records. On saving, the editor writes the used records one after another, renumbers them, and clears the rest |
 | `0x2DC` + `0x20·n` | records, 0x20 bytes each, 2048 places |
-| `0x10364` + `8·n` | durability pair for record *n*: the whole number, then tenths (so 349.8 is 349, 8). A weapon or armor piece can hold at most the `durabilityMax` of its row in the game's parameter tables (`equipparamweapon.param`, `equipparamprotector.param`); the editor reads them from the user's own game into `durability.json` (see `DurabilityBuilder.cs`); the file is not shipped. A pair above that maximum shows in the game as, for example, 999/300 |
+| `0x10364` + `8·n` | durability pair for record *n*: the whole number, then tenths (so 349.8 is 349, 8). A weapon or armor piece can hold at most the `durabilityMax` of its row in the game's parameter tables (`equipparamweapon.param`, `equipparamprotector.param`); the editor reads them from the user's own game into `gamedata.json` (see `GameData.cs`); the file is not shipped. A pair above that maximum shows in the game as, for example, 999/300 |
 
 Record: `+0` category, `+4` item id, `+8` count, `+0xC` index, `+0x10` u16 misc, `+0x12` u16 index, `+0x14` u32 misc (`0x01000000` for new records). Categories: `0x00000000` weapon, `0x10000000` armor, `0x20000000` ring, `0x40000000` item. Items appear in the order they were picked up; the in-game menu has Rearrange and Auto sort.
 
-Weapon ids: family = id / 100. Within a family the offset 0 to 10 is the normal path (+0 to +10), and other paths use `10·path + level`. Which levels exist is in `data/weapon-max-levels.json`.
+Weapon ids: family = id / 100. Within a family the offset 0 to 10 is the normal path (+0 to +10), and other paths use `10·path + level`. Which levels a character can really have comes from the game's tables (`GameData.cs`): a weapon row's `materialSetId` names the recipe that makes it from the row before, and a level counts when that recipe is a smith's upgrade (not the base row's own recipe, no weapon in it, and not one weapon's own demon-soul trade). Mace, Morning Star and Iron Knuckles keep their Crushing path at offsets 1 to 5 and their normal path at 21 to 30.
 
 ## Stockpile (Thomas's storage box)
 
@@ -92,9 +92,10 @@ The game writes each character to a numbered file and keeps the previous generat
 
 These are stored as fixed numbers and the game does not recalculate them when it loads a save (editing only the stats leaves them stale: a Vitality 40 character kept the HP of its old Vitality). Resistances, defense, attack ratings and the equip and item burdens are not stored anywhere in the file; the game works those out live, so changing stats updates them.
 
-Base values by stat level (`DesCurves.cs`): HP by Vitality (8-99, the Mugen Monkey planner's table), MP by Intelligence (7-99) and stamina by Endurance (8-99, 160 from Endurance 40 up) from the Seesaa Demon's Souls wiki. Checked against 16 values from real saves, all exact.
+Base values by stat level (`DesCurves.cs`): HP by Vitality and MP by Intelligence come from the game's stat-growth table (`CalcCorrectGraph` rows 100 and 101, read into `gamedata.json`); stamina by Endurance (8-99, 160 from Endurance 40 up) is the Seesaa Demon's Souls wiki's table, which matches what the game program works out: round(80 + 80 x (Endurance / 40)^1.4). Checked against 16 values from real saves, all exact.
 
 The maximum now (`0x54`, `0x60`) follows the base:
 - HP in body form is the base. In soul form it is `floor(base x f)`, f being the tendency factor (0.405, 0.4275, 0.45, 0.475 or 0.5), times 1.4 with a Cling Ring on. The editor reads f back from the loaded file instead of working it out from the tendencies.
 - MP is `floor(base x gear)`: x1.2 Silver Coronet, x1.2 Silver Catalyst and x0.5 Insanity Catalyst (in any hand slot).
-- Current HP and MP are filled up when their maximum changes.
+- Stamina has no modifiers: the editor writes the curve value to both `0x70` and `0x74`.
+- Current HP, MP and stamina (`0x50`, `0x5C`, `0x6C`) are filled up when their maximum changes, else left as they were.
