@@ -7,7 +7,7 @@ namespace SaveEditor;
 public sealed class CharacterSave
 {
     public List<string> Files = new();          // oldest first; the last one is the newest (the one the editor reads)
-    public bool IsCoop, InLibrary;              // InLibrary: found in Soulbrandt's save folders (not picked by hand)
+    public bool IsCoop, InLibrary, IsPs3;              // InLibrary: found in Soulbrandt's save folders (not picked by hand)
     public string Folder => Path.GetDirectoryName(Newest);
     public string Newest => Files[^1];
     public string Name = "?", ClassName = "";
@@ -117,7 +117,11 @@ public static class SaveLibrary
     static bool IsGenerationPair(string a, string b)
     {
         string x = Path.GetFileNameWithoutExtension(a), y = Path.GetFileNameWithoutExtension(b);
-        return y == "1" + x || y == "2" + x || x == "1" + y || x == "2" + y;
+        if (y == "1" + x || y == "2" + x || x == "1" + y || x == "2" + y) return true;
+        // Two files that both carry a prefix (102USER.DAT and 202USER.DAT, as in a PS3 save with no plain 02USER.DAT) are the same slot too.
+        static string Base(string s) => s.Length == 3 || s == "1" || s == "2" ? s.Substring(1) : s;
+        string bx = x.Replace("USER", ""), by = y.Replace("USER", "");
+        return bx != by && (bx.Length == 3 || bx == "1" || bx == "2") && (by.Length == 3 || by == "1" || by == "2") && Base(bx) == Base(by);
     }
 
     // One entry per character in one folder: a character's two generation files are merged into one.
@@ -148,18 +152,34 @@ public static class SaveLibrary
         return found;
     }
 
-    public static List<CharacterSave> Discover(out List<string> searched)
+    // extraFolder: list only this folder's character files (a folder given on the command line, such as a PS3 save).
+    public static List<CharacterSave> Discover(out List<string> searched, string extraFolder = null)
     {
         var roots = DataRoots();
         searched = roots;
         var result = new List<CharacterSave>();
-        foreach (var (dir, coop) in SaveFolders(roots))
+        // With a folder given, only that folder is listed.
+        var folders = new List<(string Dir, bool Coop)>();
+        bool custom = !string.IsNullOrWhiteSpace(extraFolder) && Directory.Exists(extraFolder);
+        if (custom)
+        {
+            var full = Path.GetFullPath(extraFolder);
+            folders.Add((full, full.Contains("savedata-coop", StringComparison.OrdinalIgnoreCase)));
+        }
+        else folders = SaveFolders(roots);
+        foreach (var (dir, coop) in folders)
         {
             var chars = new List<(string File, DesSave Save, byte[] Bytes)>();
             foreach (var f in Directory.GetFiles(dir, "*USER.DAT"))
                 try { var b = ReadShared(f); chars.Add((f, DesSave.Parse(b), b)); }
                 catch (Exception) { }   // a slot list, or a file the game has open
-            result.AddRange(Group(chars, coop));
+            var grouped = Group(chars, coop);
+            if (custom)
+            {
+                bool underSoulbrandt = roots.Any(r => dir.StartsWith(r.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
+                foreach (var g in grouped) { g.InLibrary = underSoulbrandt; g.IsPs3 = !underSoulbrandt && File.Exists(Path.Combine(dir, "PARAM.SFO")); }
+            }
+            result.AddRange(grouped);
         }
         return result.OrderBy(c => c.IsCoop).ThenBy(c => c.Slot).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
@@ -172,6 +192,9 @@ public static class SaveLibrary
         try
         {
             var hit = Discover(out _).FirstOrDefault(c => c.Files.Any(f => string.Equals(f, full, StringComparison.OrdinalIgnoreCase)));
+            if (hit != null) return hit;
+            // Not one of Soulbrandt's: the other files of its own folder may hold its second generation (and say it is a PS3 save).
+            hit = Discover(out _, Path.GetDirectoryName(full)).FirstOrDefault(c => c.Files.Any(f => string.Equals(f, full, StringComparison.OrdinalIgnoreCase)));
             if (hit != null) return hit;
         }
         catch (Exception) { }

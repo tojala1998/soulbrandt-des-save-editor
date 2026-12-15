@@ -16,22 +16,28 @@ public sealed class CharacterSelector : DarkForm
     readonly DarkButton btnBrowse = new() { Text = "Browse for a file…" };
     readonly DarkButton btnCancel = new() { Text = "Quit" };
     readonly ToolTip tip = new() { InitialDelay = 500, AutoPopDelay = 12000 };
+    readonly DarkButton btnFolder = new() { Text = "Choose folder…" };
+    readonly DarkButton btnDefault = new() { Text = "Use Soulbrandt's folders" };
+    readonly string customFolder;
     public CharacterSave Chosen { get; private set; }
+    public bool Reload { get; private set; }   // the folder was changed: the selector is made again
 
-    public CharacterSelector()
+    public CharacterSelector(string extraFolder = null)
     {
+        customFolder = extraFolder ?? EditorSettings.SaveFolder;
+        if (customFolder != null && !Directory.Exists(customFolder)) customFolder = null;   // (a folder that is gone: Soulbrandt's own again)
         Text = "Soulbrandt Save Editor  -  Choose a character";
         AutoScaleMode = AutoScaleMode.Dpi; AutoScaleDimensions = new SizeF(96f, 96f);
         Font = new Font("Segoe UI", 9.5f);
         StartPosition = FormStartPosition.CenterScreen; MinimizeBox = true; MaximizeBox = false;
         FormBorderStyle = FormBorderStyle.FixedSingle;
-        chars = SaveLibrary.Discover(out var searched);
+        chars = SaveLibrary.Discover(out var searched, customFolder);
         int listH = chars.Count == 0 ? 300 : Math.Clamp(chars.Count * 96 + 4, 200, 560);   // the window fits its list (it scrolls past 5 or 6)
-        ClientSize = new Size(560, listH + 140);
+        ClientSize = new Size(560, listH + 184);
         Controls.Add(new DarkLabel { Text = "Choose a character", AutoSize = true, Font = new Font("Segoe UI", 14f), Location = new Point(16, 12) });
         Controls.Add(new DarkLabel
         {
-            Text = chars.Count > 0 ? "Found in Soulbrandt's save folders. Double-click one to edit it." : "No characters were found.",
+            Text = chars.Count > 0 ? (customFolder != null ? "Folder: " + (customFolder.Length > 60 ? "…" + customFolder.Substring(customFolder.Length - 59) : customFolder) : "Found in Soulbrandt's save folders. Double-click one to edit it.") : "No characters were found.",
             AutoSize = true, ForeColor = Colors.DisabledText, Location = new Point(18, 46)
         });
         host.SetBounds(16, 76, 528, listH); host.BackColor = Colors.GreyBackground;
@@ -42,7 +48,7 @@ public sealed class CharacterSelector : DarkForm
             host.Controls.Add(new DarkLabel
             {
                 AutoSize = false, Location = new Point(12, 12), Size = new Size(500, 280), ForeColor = Colors.LightText,
-                Text = "Soulbrandt has no characters saved yet, or its saves are somewhere the editor didn't look. Start the game once and make a character, or use \"Browse for a file…\" to pick a USER.DAT yourself.\n\nWhere I looked:\n"
+                Text = customFolder != null ? NoCharsMessage(customFolder) : "Soulbrandt has no characters saved yet, or its saves are somewhere the editor didn't look. Start the game once and make a character, or use \"Browse for a file…\" to pick a USER.DAT yourself.\n\nWhere I looked:\n"
                        + (searched.Count == 0 ? "(no Soulbrandt data folder was found)" : string.Join("\n", searched))
             });
         }
@@ -64,6 +70,12 @@ public sealed class CharacterSelector : DarkForm
         int by = 76 + listH + 16;
         btnOpen.SetBounds(16, by, 190, 34); btnBrowse.SetBounds(214, by, 170, 34); btnCancel.SetBounds(444, by, 100, 34);
         Controls.Add(btnOpen); Controls.Add(btnBrowse); Controls.Add(btnCancel);
+        btnFolder.SetBounds(16, by + 44, 190, 34); btnDefault.SetBounds(214, by + 44, 330, 34); btnDefault.Enabled = customFolder != null;
+        Controls.Add(btnFolder); Controls.Add(btnDefault);
+        tip.SetToolTip(btnFolder, "Choose the folder of character files this window lists (kept for next time)");
+        tip.SetToolTip(btnDefault, "Go back to the folders Soulbrandt keeps its saves in");
+        btnFolder.Click += (s, e) => ChooseFolder();
+        btnDefault.Click += (s, e) => { EditorSettings.SaveFolder = null; Reload = true; DialogResult = DialogResult.Retry; };
         btnOpen.Click += (s, e) => Open();
         btnBrowse.Click += (s, e) => Browse();
         btnCancel.Click += (s, e) => DialogResult = DialogResult.Cancel;
@@ -85,6 +97,21 @@ public sealed class CharacterSelector : DarkForm
     }
 
     void Open() { if (picked == null) return; Chosen = picked.Character; DialogResult = DialogResult.OK; }
+
+    static string NoCharsMessage(string folder)
+    {
+        bool hasDat = false; try { hasDat = Directory.GetFiles(folder, "*USER.DAT").Length > 0; } catch (Exception) { }
+        return "No Demon's Souls characters were found in:\n" + folder + "\n\n" + (hasDat
+            ? "The folder has *USER.DAT files, but none of them could be read as a character. A save copied from a real PS3 is encrypted (it comes with a PARAM.PFD file), and the editor can only read decrypted saves for now. Decrypt it first, then choose the folder again."
+            : "A character folder holds files such as USER.DAT and 02USER.DAT. Choose the folder that contains them, or use \"Browse for a file\" to open one file.");
+    }
+
+    void ChooseFolder()
+    {
+        using var dlg = new FolderBrowserDialog { Description = "Choose the folder that holds the character files (USER.DAT, 02USER.DAT ...). The editor lists it from now on.", UseDescriptionForTitle = true, InitialDirectory = customFolder ?? (chars.Count > 0 ? chars[0].Folder : "") };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        EditorSettings.SaveFolder = dlg.SelectedPath; Reload = true; DialogResult = DialogResult.Retry;
+    }
 
     void Browse()
     {
@@ -153,6 +180,12 @@ public sealed class CharacterSelector : DarkForm
                 float w = g.MeasureString(Character.Name, nameFont, int.MaxValue, StringFormat.GenericTypographic).Width;
                 using var tag = new SolidBrush(Color.FromArgb(120, 170, 220));
                 g.DrawString("[Co-op]", textFont, tag, tx + w + 8 * k, y + 3 * k);
+            }
+            else if (Character.IsPs3)
+            {
+                float w = g.MeasureString(Character.Name, nameFont, int.MaxValue, StringFormat.GenericTypographic).Width;
+                using var tag = new SolidBrush(Color.FromArgb(150, 200, 130));
+                g.DrawString("[PS3 save]", textFont, tag, tx + w + 8 * k, y + 3 * k);
             }
             g.DrawString("Soul Level " + Character.Level, textFont, light, tx, y + 30 * k);
             g.DrawString("Last saved " + Character.Saved.ToString("g"), textFont, dim, tx, y + 52 * k);
