@@ -49,6 +49,15 @@ Record: `+0` category, `+4` item id, `+8` count, `+0xC` index, `+0x10` u16 misc,
 
 Weapon ids: family = id / 100. Within a family the offset 0 to 10 is the normal path (+0 to +10), and other paths use `10·path + level`. Which levels exist is in `data/weapon-max-levels.json`.
 
+## Stockpile (Thomas's storage box)
+
+| Offset | Field |
+|---|---|
+| `0x14BEC` + `0x14·n` | 2048 entries of 20 bytes (to `0x1EBEC`) |
+| `0x1EBEC` | one counter word after the table (502 beside 480 entries in a PS3 save, 13 beside 3 in a game-written co-op save: not proven to be the entry count or a prefix length; the editor only ever raises it) |
+
+Entry, as five big-endian u32: `category | id` in one word (the category in the top four bits, as in the inventory); sort key (high 16 bits) and handle (low 16); the stack count in 10 bits (its low 8 in the top byte, its high 2 on the top of the second byte, which is otherwise `0x21`: an arrow stack of 999 is `E7E10000`); durability whole number; durability tenths. A removed entry is `FFFFFFFF FFFFFFFF <leftover count> FFFFFFFF 0`; one never used is `FFFFFFFF FFFFFFFF 0 FFFFFFFF 0`. The game keeps the used entries at the front and leaves the removed ones behind them. Stacks hold 99 items; ammo 999 in the box and 99 carried. Found by looking for known weapon ids in a PS3 "all items" save (480 entries: 308 weapons, 72 armor, 26 rings, 74 items) and checked against a game-written save; not yet checked in the game after an edit.
+
 ## Spells
 
 | Offset | Field |

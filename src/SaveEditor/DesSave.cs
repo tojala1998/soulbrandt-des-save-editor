@@ -115,6 +115,22 @@ public class DesSave
         {2010,1},{2006,2},{2011,3},{2002,4},{2004,5},{2003,6},{2008,7},{2007,8},{2009,9},{2000,10},{2001,11},{2005,12}
     };
     byte[] emptyRecord;
+
+    // ---- Stockpile Thomas's storage box: 2048 entries of 20 bytes, then one counter word. An entry is the category and id in one word (the category in the top
+    // four bits), the sort key and a handle (two u16), the stack count (10 bits: the low 8 in the top byte, the high 2 on top of the second byte, which
+    // otherwise holds 0x21) and the durability (whole number, tenths). A removed entry is all FFFFFFFF with a leftover count; one never used is
+    // FFFFFFFF FFFFFFFF 0 FFFFFFFF 0. Read from a real save; what the counter word means is not proven (see WriteStorage).
+    public const int InvLimit = InvMax;   // most inventory records
+    public const int OffStorage = 0x14BEC, StorageEntry = 20, StorageMax = 2048, OffStorageWord = OffStorage + StorageMax * StorageEntry;
+    public List<Item> Storage = new();
+    int storageWord, storageExtent;
+    string loadedStorageSig;
+    string StorageSig() => string.Join(";", Storage.Select(i => $"{i.Cat:X}:{i.Id}:{i.Count}:{i.Dur[0]}.{i.Dur[1]}:{i.Misc1}:{i.Idx1}"));
+    public bool StorageChanged => StorageSig() != loadedStorageSig;
+    public static bool IsAmmoId(uint cat, uint id) => cat == 0 && (id / 10000 == 16 || id / 10000 == 17);
+    // The most one stack holds: items 99, ammo 99 on the character and 999 in the storage box, everything else 1.
+    public static uint StackMax(uint cat, uint id, bool inStorage) => cat == 0x40000000 ? 99u : IsAmmoId(cat, id) ? (inStorage ? 999u : 99u) : 1u;
+    public ushort NextStorageHandle() => (ushort)Math.Min(65535, (Storage.Count == 0 ? -1 : Storage.Max(i => (int)i.Idx1)) + 1);
     int oldExtent;        // one past the last record or durability slot the loaded file used (the table can have gaps)
     Item[] loadedEquip;   // what was equipped when loaded: a slot left alone keeps its bytes
 
@@ -191,6 +207,25 @@ public class DesSave
             if (o + 0x20 > OffInvMirror) break;
             if (!live.Contains(i) && U32(bytes, o) == 0xFFFFFFFF && U32(bytes, o + 4) == 0xFFFFFFFF && U32(bytes, o + 0xC) == 0xFFFFFFFF) er = i;
         }
+        // the storage box
+        m.storageWord = (int)U32(bytes, OffStorageWord);
+        for (int i = 0; i < StorageMax; i++)
+        {
+            int so = OffStorage + i * StorageEntry; uint a = U32(bytes, so);
+            bool pure = a == 0xFFFFFFFF && U32(bytes, so + 4) == 0xFFFFFFFF && U32(bytes, so + 8) == 0 && U32(bytes, so + 12) == 0xFFFFFFFF && U32(bytes, so + 16) == 0;
+            if (!pure && a != 0) m.storageExtent = i + 1;
+            if (a == 0xFFFFFFFF || a == 0) continue;
+            uint cat = a & 0xF0000000, id = a & 0x0FFFFFFF;
+            if (!(cat == 0 || cat == 0x10000000 || cat == 0x20000000 || cat == 0x40000000) || id == 0) continue;
+            uint w1 = U32(bytes, so + 4), w2 = U32(bytes, so + 8);
+            m.Storage.Add(new Item
+            {
+                OldIndex = i, Cat = cat, Id = id, Idx1 = w1 & 0xFFFF, Misc1 = (ushort)(w1 >> 16),
+                Count = (w2 >> 24) | (((w2 >> 22) & 3) << 8), Misc2 = (w2 >> 16) & 0x3F,
+                Dur = new[] { U32(bytes, so + 12), U32(bytes, so + 16) }
+            });
+        }
+        m.loadedStorageSig = m.StorageSig();
         if (er >= 0) m.emptyRecord = bytes[(OffInv + er * 0x20)..(OffInv + er * 0x20 + 0x20)];
         else { m.emptyRecord = new byte[0x20]; Array.Fill(m.emptyRecord, (byte)0xFF); W32(m.emptyRecord, 8, 0); W32(m.emptyRecord, 0x14, 0); W32(m.emptyRecord, 0x18, 0); W32(m.emptyRecord, 0x1C, 0); }
         return m;
@@ -343,6 +378,7 @@ public class DesSave
             if (k >= 0) { W32(o, OffEquipPtr + 4 * i, (uint)k); W32(o, OffEquipId + 4 * i, Equip[i] == loadedEquip[i] ? U32(Orig, OffEquipId + 4 * i) : Equip[i].Id); }
             else if (EquipPtr[i] != EmptyPtr) { W32(o, OffEquipPtr + 4 * i, EmptyPtr); W32(o, OffEquipId + 4 * i, EmptyPtr); }
         }
+        if (StorageChanged) WriteStorage(o);
         W32(o, OffSpellSlots, SpellSlots); W32(o, OffMiracleSlots, MiracleSlots);
         var origP = Parse(Orig);
         if (!origP.MemMagic.SequenceEqual(MemMagic) || !origP.MemMiracle.SequenceEqual(MemMiracle))
@@ -369,6 +405,32 @@ public class DesSave
     static string SpellName(uint id) => SpellNamer(id);
 
     // Human-readable list of what differs from the file as loaded.
+    // Writes the storage box the way the game keeps it when something is taken out: the entries one after another from the start, the rest empty.
+    // The counter word after the table is only ever raised (to the number of entries): it was 502 beside 480 entries in a PS3 save and 13 beside 3 in a
+    // game-written co-op save, so it is neither the entry count nor a prefix length that can be said for sure, and a too-high value is the safer mistake.
+    void WriteStorage(byte[] o)
+    {
+        if (Storage.Count > StorageMax) throw new InvalidOperationException("The storage box is full (max " + StorageMax + ").");
+        var handles = new HashSet<uint>();
+        foreach (var it in Storage) { if (it.IsNew || !handles.Add(it.Idx1)) it.Idx1 = uint.MaxValue; }
+        uint next = handles.Count == 0 ? 0 : handles.Max() + 1;
+        foreach (var it in Storage) if (it.Idx1 == uint.MaxValue) it.Idx1 = Math.Min(65535u, next++);
+        int ext = Math.Max(Storage.Count, storageExtent);
+        for (int i = 0; i < Math.Min(StorageMax, ext); i++)
+        {
+            int so = OffStorage + i * StorageEntry;
+            if (i < Storage.Count)
+            {
+                var it = Storage[i]; uint c = Math.Min(it.Count, 1023u);
+                W32(o, so, it.Cat | it.Id); W32(o, so + 4, ((uint)it.Misc1 << 16) | (it.Idx1 & 0xFFFF));
+                W32(o, so + 8, ((c & 0xFF) << 24) | (((c >> 8) & 3) << 22) | ((it.Misc2 == 0 ? 0x21u : it.Misc2) << 16));
+                W32(o, so + 12, it.Dur[0]); W32(o, so + 16, it.Dur[1]);
+            }
+            else { W32(o, so, 0xFFFFFFFF); W32(o, so + 4, 0xFFFFFFFF); W32(o, so + 8, 0); W32(o, so + 12, 0xFFFFFFFF); W32(o, so + 16, 0); }
+        }
+        W32(o, OffStorageWord, (uint)Math.Max(storageWord, Storage.Count));
+    }
+
     public List<string> Changes(Func<Item, string> itemName)
     {
         var o = Parse(Orig); var c = new List<string>();
@@ -395,6 +457,13 @@ public class DesSave
         foreach (var s in Spells) { var os = o.Spells.FirstOrDefault(x => x.Id == s.Id); if (os != null && os.Status != s.Status) c.Add($"Spell status: {SpellName(s.Id)} {Spell.StatusNames[Math.Min(os.Status, 3u)]} -> {Spell.StatusNames[Math.Min(s.Status, 3u)]}"); }
         foreach (var id in MemMagic.Concat(MemMiracle)) if (!o.MemMagic.Contains(id) && !o.MemMiracle.Contains(id)) c.Add("Memorized: " + SpellName(id));
         foreach (var id in o.MemMagic.Concat(o.MemMiracle)) if (!MemMagic.Contains(id) && !MemMiracle.Contains(id)) c.Add("No longer memorized: " + SpellName(id));
+        foreach (var it in o.Storage) if (!Storage.Any(x => x.OldIndex == it.OldIndex)) c.Add("Stockpile, removed: " + itemName(it) + (it.Count > 1 ? " x" + it.Count : ""));
+        foreach (var it in Storage)
+        {
+            if (it.OldIndex < 0) { c.Add($"Stockpile, added: {itemName(it)}{(it.Count > 1 ? " x" + it.Count : "")}"); continue; }
+            var old = o.Storage.FirstOrDefault(x => x.OldIndex == it.OldIndex);
+            if (old != null && old.Count != it.Count) c.Add($"Stockpile, count: {itemName(it)} {old.Count} -> {it.Count}");
+        }
         var oe = o.Equip;
         for (int i = 0; i < EquipPtrCount; i++)
         {

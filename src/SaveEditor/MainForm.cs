@@ -61,6 +61,7 @@ public class MainForm : DarkForm
     readonly DarkButton btnSave = new() { Text = "Save…", ButtonStyle = DarkButtonStyle.Normal };
     readonly DarkButton btnRevert = new() { Text = "Undo all changes" };
     readonly DarkButton btnHistory = new() { Text = "Version history…" };
+    readonly DarkButton btnStock = new() { Text = "Stockpile (Thomas)…" };
     readonly DarkButton btnOpen = new() { Text = "Load another character…" };
     readonly DarkLabel lblStatus = new() { AutoSize = true };
     readonly DarkLabel lblZoom = new() { AutoSize = true, ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) };
@@ -650,8 +651,10 @@ public class MainForm : DarkForm
         bar.Controls.Add(At(btnSave, 12, 9, 170, 34));
         bar.Controls.Add(At(btnRevert, 192, 9, 160, 34));
         bar.Controls.Add(At(btnHistory, 362, 9, 170, 34));
-        bar.Controls.Add(At(lblStatus, 550, 18));
+        bar.Controls.Add(At(btnStock, 542, 9, 200, 34));
+        bar.Controls.Add(At(lblStatus, 756, 18));
         btnHistory.Click += (s, e) => DoHistory();
+        btnStock.Click += (s, e) => DoStockpile();
         outer.Controls.Add(body); outer.Resize += (s, e) => LayoutCols(); Controls.Add(outer); Controls.Add(bar); outer.BringToFront();
         bar.Controls.Add(lblZoom); bar.Resize += (s, e) => PlaceZoomLabel();
         btnSave.Click += (s, e) => DoSave();
@@ -1112,6 +1115,15 @@ public class MainForm : DarkForm
             lblStatus.ForeColor = Color.FromArgb(143, 184, 122);
         }
         catch (Exception ex) { Box(DarkMessageBoxIcon.Error, "Revert failed: " + ex.Message, "Version history"); }
+    }
+
+    // Stockpile Thomas: move things between the character and his box, or add to or remove from the box.
+    void DoStockpile()
+    {
+        if (save == null) return;
+        using var dlg = new StockpileDialog(save, names);
+        dlg.ShowDialog(this);
+        if (dlg.Changed) { RefreshInventory(true); UpdateStatus(); }
     }
 
     // Returns true when the changes were written.
