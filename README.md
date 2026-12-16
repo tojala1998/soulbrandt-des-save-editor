@@ -6,7 +6,7 @@ A Windows save editor for the original **Demon's Souls** (PS3, 2009), made for c
 >
 > **Not for the 2020 PS5 remake**, whose saves are completely different. **Encrypted PS3 saves** (the files a real PS3 writes, with a `PARAM.PFD`) can't be read, and the editor can't encrypt a save for a PS3; see [Not supported](#not-supported).
 
-What's new in 1.0.0: see [CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md).
+What's new: [CHANGELOG-1.1.0.md](CHANGELOG-1.1.0.md) (1.1.0, private bug reports from inside the editor) and [CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md) (1.0.0).
 
 ## Contents
 
@@ -43,7 +43,7 @@ The editor is free and open source under the [MIT license](LICENSE) and is provi
 ## Download and install
 
 1. Install the **[.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)** (Windows 10 or 11) if you don't have it.
-2. Download `DeS-Soulbrandt-SaveEditor-v1.0.0.zip` from [Releases](https://github.com/tojala1998/soulbrandt-des-save-editor/releases) and unzip it anywhere.
+2. Download the `DeS-Soulbrandt-SaveEditor-v....zip` of the newest release from [Releases](https://github.com/tojala1998/soulbrandt-des-save-editor/releases) and unzip it anywhere.
 3. Run `DeS-Soulbrandt-SaveEditor.exe`.
 
 Later versions can be installed from inside the editor with *Help > Check for updates*.
@@ -123,7 +123,7 @@ The game's character select is drawn from a slot list (`04USER.DAT`), not from t
 
 ## Window, menus and updates
 
-- **Menu bar:** *File* (load another character, save, version history, show the save file, the backups folder), *Edit* (undo, redo, undo all changes, learn or unlearn all spells, show all messages again), *View* (stockpile, zoom in and out, default size, full screen) and *Help* (check for updates, read me, all releases, report a problem, keyboard shortcuts, legal notice, about).
+- **Menu bar:** *File* (load another character, save, version history, show the save file, the backups folder), *Edit* (undo, redo, undo all changes, learn or unlearn all spells, show all messages again), *View* (stockpile, zoom in and out, default size, full screen) and *Help* (check for updates, read me, all releases, report a bug, request a feature, keyboard shortcuts, legal notice, about).
 - **Check for updates** (*Help*) asks GitHub for the newest release and can install it: the editor downloads it, keeps a copy of the version you have in `%LOCALAPPDATA%\Soulbrandt Save Editor\App backups`, closes, copies the new files over itself (your `names.json`, `gamedata.json` and settings stay) and opens again. It also checks quietly when it opens, at most once a day; switch that off in the *Help* menu.
 - **Scales as a whole:** a window can be any shape (drag an edge, snap it to half the screen, maximize it). Everything inside grows or shrinks together at its own proportions, as big as fits, centred (a preview follows the mouse, and the sharp layout draws when you let go). **Ctrl +** and **Ctrl -** zoom in steps; **Ctrl 0** goes back to the default size: the same share of the screen on every monitor and display scaling (about 94% of the height it can have), never running off the screen.
 - **Shared zoom:** zooming in any window (the main window, the stockpile, the character list) changes every open window at once, and windows opened later start at it. A maximized or snapped window keeps its place and shows its contents at the new zoom (with scroll bars if they no longer fit). The zoom and each window's size and place are remembered (the main and stockpile windows also remember being maximized), so the main window can fill one monitor and the stockpile another.
@@ -187,6 +187,8 @@ Also listed in the editor under *Help > Keyboard shortcuts* (**F1**).
 | Save backups and slot-change backups | `%LOCALAPPDATA%\Soulbrandt Save Editor\Backups` |
 | Stored characters | `%LOCALAPPDATA%\Soulbrandt Save Editor\Stored characters` |
 | Earlier versions of the program (kept by updates) | `%LOCALAPPDATA%\Soulbrandt Save Editor\App backups` |
+| Error log (every error the editor shows, with the time; about the last 128 KB) | `%LOCALAPPDATA%\Soulbrandt Save Editor\errors.log` |
+| Copies of the bug reports you've sent (*Help > Report a bug...*) | `%LOCALAPPDATA%\Soulbrandt Save Editor\Reports` (`bug-report-<date_time>.zip`) |
 
 The editor never changes your game folder; it only reads from it.
 
@@ -202,22 +204,24 @@ The editor never changes your game folder; it only reads from it.
 
 Found something wrong, or something the game shows differently from the editor? Please report it, even if you're not sure it's a bug.
 
-1. In the editor choose *Help > Report a problem...*, or open a new issue at <https://github.com/tojala1998/soulbrandt-des-save-editor/issues/new>.
-2. Say:
-   - the editor version (*Help > About the Soulbrandt Save Editor*) and the Soulbrandt version (on its title screen), or that it's a decrypted PS3 save;
-   - what you did, step by step, what you expected, and what happened instead;
-   - whether the problem is in the editor or only shows up in the game.
-3. If it helps, attach a screenshot and the character file, zipped: a copy of the save, or the backup the editor made when saving (*File > Open the backups folder*). A character file holds only that character, its name included, and no game data.
-4. Don't attach `names.json` or `gamedata.json`: they contain the game's text and data.
+1. In the editor window, choose *Help > Report a bug...* (the character list has no Help menu: for a problem there, open any character first and say it happened in the character list), give a short summary and say what happened. Leave *Attach report files (Recommended)* ticked (*What's in them?* lists them): without them, a fix can't be promised.
+2. Click **Send report**. The editor lists every file it will send and asks first.
+3. Click **Yes**. The report is sent **privately to the editor's author**, used only to fix bugs, and deleted if you ask. No GitHub account is needed and nothing is made public. The editor then shows the report's id: to have it deleted, open an issue here with that id.
 
-Before trying something new on a character you care about, keep a copy. The editor backs up every save, and *Version history* can put an earlier one back.
+If sending fails (no internet, the service is busy or down, or the report is over 2 MB), the editor offers to **post it on GitHub instead**: a public issue opens with your text filled in, and File Explorer shows the zip to drag into it (that needs a free GitHub account). A copy of every report sent with its files stays in `%LOCALAPPDATA%\Soulbrandt Save Editor\Reports`.
+
+The report holds a `report.txt` (your text, the editor, Soulbrandt, Windows and .NET versions, display scaling, your unsaved changes and any error details), the open character's save files, a copy with your unsaved edits, its newest backup, the editor's error log and settings, and Soulbrandt's latest log. Your Windows user name, PC name and user folders are taken out of every text file. A character file holds only that character, its name included. `names.json` and `gamedata.json` are never included.
+
+If the editor hits an unexpected error, it says **Something went wrong** and offers to report it with the error details included. If it acts strangely afterwards, close and reopen it.
+
+**If the editor won't open:** open an issue at <https://github.com/tojala1998/soulbrandt-des-save-editor/issues/new> and attach `errors.log` from `%LOCALAPPDATA%\Soulbrandt Save Editor` and a zipped copy of the save. Don't attach `names.json` or `gamedata.json`: they contain the game's text and data.
 
 ## Requesting features
 
 Want the editor to do something it doesn't yet? Feature requests are welcome.
 
 1. Check the [open issues](https://github.com/tojala1998/soulbrandt-des-save-editor/issues) first. If someone has already asked for the same thing, add a thumbs-up or a comment there instead of opening a new one.
-2. Otherwise open a new issue at <https://github.com/tojala1998/soulbrandt-des-save-editor/issues/new> (*Help > Report a problem...* in the editor opens the same page) and start the title with **Feature request:**.
+2. Otherwise choose *Help > Request a feature...* in the editor: it opens a new issue with the title started as **Feature request:**. (Without the editor, open one at <https://github.com/tojala1998/soulbrandt-des-save-editor/issues/new> and start the title the same way.)
 3. Say what you'd like to be able to do and why (what you're trying to do in the game), and, if you have an idea, how you picture it working in the editor. A screenshot or sketch helps.
 
 ## Build from source

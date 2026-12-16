@@ -25,16 +25,17 @@ public sealed class BuildDialog : DarkForm
     Exception error;
 
     // Runs the steps with the window up. False (and the error) if a step failed.
-    public static bool Run(IWin32Window owner, IReadOnlyList<Step> steps, out Exception error)
+    // title and footer: the bold heading and the grey line under the bar (the first-run build's, unless given).
+    public static bool Run(IWin32Window owner, IReadOnlyList<Step> steps, out Exception error, string title = null, string footer = null)
     {
-        using var d = new BuildDialog(steps);
+        using var d = new BuildDialog(steps, title ?? "Building editor from your game files", footer ?? "This is done once. Nothing from the game comes with the editor.");
         if (owner == null || owner is Form { Visible: false }) { d.StartPosition = FormStartPosition.CenterScreen; owner = null; }
-        d.ShowDialog(owner);
-        error = d.error;
+        var result = d.ShowDialog(owner);
+        error = d.error ?? (result == DialogResult.OK ? null : new OperationCanceledException("The window was closed before it finished."));
         return error == null;
     }
 
-    BuildDialog(IReadOnlyList<Step> steps)
+    BuildDialog(IReadOnlyList<Step> steps, string title, string footer)
     {
         this.steps = steps; AppIcon.Apply(this);
         Text = "Soulbrandt Save Editor";
@@ -44,11 +45,11 @@ public sealed class BuildDialog : DarkForm
         ControlBox = false; MinimizeBox = false; MaximizeBox = false; ShowInTaskbar = true;
         ClientSize = new Size(500, 150);
 
-        Controls.Add(new DarkLabel { Text = "Building editor from your game files", AutoSize = true, Location = new Point(22, 18), Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = MainForm.GoldColor });
+        Controls.Add(new DarkLabel { Text = title, AutoSize = true, Location = new Point(22, 18), Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = MainForm.GoldColor });
         lblStep.SetBounds(22, 58, 390, 22); Controls.Add(lblStep);
         lblPct.SetBounds(412, 58, 66, 22); Controls.Add(lblPct);
         bar.SetBounds(22, 84, 456, 12); Controls.Add(bar);
-        Controls.Add(new DarkLabel { Text = "This is done once. Nothing from the game comes with the editor.", AutoSize = true, Location = new Point(22, 112), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) });
+        Controls.Add(new DarkLabel { Text = footer, AutoSize = true, Location = new Point(22, 112), ForeColor = Colors.DisabledText, Font = new Font("Segoe UI", 8.5f) });
         tick.Tick += (s, e) => Animate();
     }
 
@@ -83,6 +84,13 @@ public sealed class BuildDialog : DarkForm
         catch (Exception ex) { error = ex; }
         tick.Stop();
         DialogResult = error == null ? DialogResult.OK : DialogResult.Abort;
+    }
+
+    // Alt+F4 or Close on the taskbar button can't close the window while the steps run: the work would carry on unseen and count as done.
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (e.CloseReason == CloseReason.UserClosing && DialogResult == DialogResult.None) e.Cancel = true;
+        base.OnFormClosing(e);
     }
 
     void Report(string label, double reached, double creep)

@@ -1,0 +1,36 @@
+# Cloudflare Worker that turns save-editor bug reports into GitHub issues.
+# No secrets in this file. The GitHub token is set with:
+#   npx wrangler secret put GITHUB_TOKEN
+
+name = "des-save-editor-reports"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+# Private repo that receives the zips and issues ("owner/name").
+REPO = "tojala1998/des-save-editor-reports"
+
+# Rate limiting binding: about 5 reports per 60 seconds per IP
+# (per IPv4 address, or per IPv6 /64).
+# Docs: https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/
+# namespace_id is any positive integer (as a string) unique within the account.
+# period must be 10 or 60. Needs Wrangler 4.36.0 or later.
+[[ratelimits]]
+name = "REPORT_LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+# Shared ceiling: about 10 reports per 60 seconds across all clients (key "global").
+# Cloudflare counts per location, so this caps each location, not the world.
+# It keeps a crowd of IPs from getting the GitHub token throttled.
+[[ratelimits]]
+name = "GLOBAL_LIMITER"
+namespace_id = "1002"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60

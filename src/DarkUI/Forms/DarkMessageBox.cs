@@ -46,7 +46,11 @@ namespace DarkUI.Forms
 
             DialogButtons = buttons;
             SetIcon(icon);
+            if (icon == DarkMessageBoxIcon.Error) ErrorShown?.Invoke(title, message);
         }
+
+        // Raised for every error message box, so the program using these boxes can keep a log of the errors it has shown.
+        public static event Action<string, string> ErrorShown;
 
         public DarkMessageBox(string message)
             : this(message, null, DarkMessageBoxIcon.None, DarkDialogButton.Ok)

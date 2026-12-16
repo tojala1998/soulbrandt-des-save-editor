@@ -1,0 +1,6 @@
+<Project>
+  <!-- Both projects: build paths in the exe, DLLs and PDBs read /src/... instead of the folder they were built in. -->
+  <PropertyGroup>
+    <PathMap>$(MSBuildThisFileDirectory)=/src/</PathMap>
+  </PropertyGroup>
+</Project>

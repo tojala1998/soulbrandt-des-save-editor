@@ -94,9 +94,13 @@ public class MainForm : DarkForm, DarkUI.Config.IZoomHost
 
     public static bool OpenStockpileOnStart;
 
+    // The editor window that is open, for a bug report made after an unexpected error.
+    internal static MainForm Active;
+
     public MainForm(CharacterSave start)
     {
         startChar = start; AppIcon.Apply(this);
+        Active = this; FormClosed += (s, e) => { if (Active == this) Active = null; };
         // Help > Check for updates when the editor opens (on unless switched off), at most about once a day.
         Shown += (s, e) =>
         {
@@ -1346,7 +1350,8 @@ public class MainForm : DarkForm, DarkUI.Config.IZoomHost
             Item("Check for updates…", () => CheckForUpdates(false)), mAuto, Sep(),
             Item("Read me (on GitHub)", () => Updater.OpenPage(Updater.RepoUrl + "#readme")),
             Item("All releases", () => Updater.OpenPage(Updater.RepoUrl + "/releases")),
-            Item("Report a problem…", () => Updater.OpenPage(Updater.RepoUrl + "/issues/new")), Sep(),
+            Item("Report a bug…", () => BugReportDialog.Show(this, ReportInfo())),
+            Item("Request a feature…", () => Updater.OpenPage(Updater.RepoUrl + "/issues/new?title=" + Uri.EscapeDataString("Feature request: "))), Sep(),
             Item("Keyboard shortcuts", ShowShortcuts, "F1"), Sep(),
             Item("Legal notice", () => Box(DarkMessageBoxIcon.Information, LegalNotice, "Legal notice")),
             Item("About the Soulbrandt Save Editor", () => Box(DarkMessageBoxIcon.Information,
@@ -2070,6 +2075,18 @@ public class MainForm : DarkForm, DarkUI.Config.IZoomHost
             catch (Exception) { }   // not a character file: leave it out
         }
         return found.OrderByDescending(v => v.When).ToList();
+    }
+
+    // What the open character adds to a bug report: its files, unsaved edits (the list and the file as it would be saved) and newest backup.
+    internal ReportCharacter ReportInfo()
+    {
+        if (save == null || current == null) return null;
+        IReadOnlyList<string> changes = Array.Empty<string>(); byte[] unsaved = null;
+        try { changes = save.Changes(names.Name); if (changes.Count > 0) unsaved = save.Serialize(); } catch (Exception) { }
+        BackupVersion last = null;
+        try { last = LoadVersions().FirstOrDefault(); } catch (Exception) { }
+        string summary = $"{current.ClassName}, level {current.Level}, slot {current.Slot}" + (current.IsCoop ? ", co-op save" : "") + (current.IsPs3 ? ", decrypted PS3 save" : "");
+        return new ReportCharacter(save.Name, summary, current.Files.ToList(), unsaved, changes, last?.File, last?.When ?? default);
     }
 
     void DoHistory()

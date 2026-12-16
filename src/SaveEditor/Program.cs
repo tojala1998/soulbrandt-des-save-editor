@@ -5,6 +5,12 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        // Errors nothing else caught are logged and the user is offered a bug report (Help > Report a bug); the error boxes the editor shows
+        // are logged too, so a report can include them.
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (s, e) => BugReport.OnCrash(e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (s, e) => BugReport.LogError("Unexpected error (the editor closed)", e.ExceptionObject?.ToString());
+        DarkUI.Forms.DarkMessageBox.ErrorShown += (title, message) => { if (title != "Something went wrong") BugReport.LogError(title, message); };
         ApplicationConfiguration.Initialize();
         // --stockpile: open Thomas's stockpile as soon as the editor shows (handy when checking a new build).
         MainForm.OpenStockpileOnStart = args.Contains("--stockpile", StringComparer.OrdinalIgnoreCase);
