@@ -22,6 +22,7 @@ What's new in 1.0.0: see [CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md).
 - [Where the editor keeps its files](#where-the-editor-keeps-its-files)
 - [Not supported](#not-supported)
 - [Reporting bugs](#reporting-bugs)
+- [Requesting features](#requesting-features)
 - [Build from source](#build-from-source)
 - [Credits](#credits)
 - [License](#license)
@@ -210,6 +211,14 @@ Found something wrong, or something the game shows differently from the editor? 
 4. Don't attach `names.json` or `gamedata.json`: they contain the game's text and data.
 
 Before trying something new on a character you care about, keep a copy. The editor backs up every save, and *Version history* can put an earlier one back.
+
+## Requesting features
+
+Want the editor to do something it doesn't yet? Feature requests are welcome.
+
+1. Check the [open issues](https://github.com/tojala1998/soulbrandt-des-save-editor/issues) first. If someone has already asked for the same thing, add a thumbs-up or a comment there instead of opening a new one.
+2. Otherwise open a new issue at <https://github.com/tojala1998/soulbrandt-des-save-editor/issues/new> (*Help > Report a problem...* in the editor opens the same page) and start the title with **Feature request:**.
+3. Say what you'd like to be able to do and why (what you're trying to do in the game), and, if you have an idea, how you picture it working in the editor. A screenshot or sketch helps.
 
 ## Build from source
 
