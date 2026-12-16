@@ -2,7 +2,7 @@
 
 A Windows save editor for the original **Demon's Souls** (PS3, 2009), made for characters saved by **[Soulbrandt](https://github.com/JonathanDC64/Soulbrandt)**, the PC recompilation of the game. It also opens **decrypted** PS3 saves.
 
-> **Tested on Soulbrandt 0.2.1** (the version shown on its title screen) with USA-region saves (`BLUS30443`), and on decrypted PS3 saves of the USA version. Other Soulbrandt versions and other regions may work, but haven't been checked.
+> **Tested on Soulbrandt 0.2.1 and 0.2.2** (the version shown on its title screen) with USA-region saves (`BLUS30443`), and on decrypted PS3 saves of the USA version. Other regions may work, but haven't been checked.
 >
 > **Not for the 2020 PS5 remake**, whose saves are completely different. **Encrypted PS3 saves** (the files a real PS3 writes, with a `PARAM.PFD`) can't be read, and the editor can't encrypt a save for a PS3; see [Not supported](#not-supported).
 
@@ -21,7 +21,7 @@ What's new in 1.0.0: see [CHANGELOG-1.0.0.md](CHANGELOG-1.0.0.md).
 - [Keyboard and mouse shortcuts](#keyboard-and-mouse-shortcuts)
 - [Where the editor keeps its files](#where-the-editor-keeps-its-files)
 - [Not supported](#not-supported)
-- [Known gaps and unverified details](#known-gaps-and-unverified-details)
+- [Reporting bugs](#reporting-bugs)
 - [Build from source](#build-from-source)
 - [Credits](#credits)
 - [License](#license)
@@ -101,7 +101,7 @@ The game's character select is drawn from a slot list (`04USER.DAT`), not from t
 
 ## Stockpile (Thomas)
 
-**Stockpile (Thomas)...** (or *View > Stockpile*) opens his storage box next to the character's items. A save made by a cheat tool often keeps all its weapons and armor in the box, not on the character. Edited boxes haven't been tried in the game yet, so test on a copy first.
+**Stockpile (Thomas)...** (or *View > Stockpile*) opens his storage box next to the character's items. A save made by a cheat tool often keeps all its weapons and armor in the box, not on the character.
 
 - **It stays open beside the main window:** what you change in one shows in the other at once. Closing the main window closes it too; its changes are part of the character's unsaved changes, so the usual save or discard question covers them.
 - **Moving things:** Store and Take, or double-click (or Enter) a row to move it to the other side. Pick several with Ctrl or Shift; an Amount splits a stack. Equipped items stay on the character.
@@ -197,15 +197,19 @@ The editor never changes your game folder; it only reads from it.
 - **Other regions** than the USA version are untested.
 - **Anything outside the character file:** world state, bosses, NPCs.
 
-## Known gaps and unverified details
+## Reporting bugs
 
-- **Edited stockpiles** haven't been tried in the game yet.
-- **Memorized spells:** the memory list is written the way a real save shows it, but the two counter words next to it (slots used, spells memorized) were both `1` in every sample I had, so which is which is a best guess.
-- **Ring 2 and quick items 3 and 4:** slot positions inferred, not confirmed in game.
-- **Tendency values:** the range and scale are not confirmed.
-- **Stamina and spell slots:** the stamina each Endurance level gives and the Intelligence and Faith levels that earn spell slots aren't in the game's tables (the game program works them out), so they are built in from public wiki numbers (the Japanese Seesaa wiki and Fextralife), checked against real saves and against what the game's program computes.
+Found something wrong, or something the game shows differently from the editor? Please report it, even if you're not sure it's a bug.
 
-Back up your saves before experimenting. The editor makes a backup on every save, but test anything new on a copy first.
+1. In the editor choose *Help > Report a problem...*, or open a new issue at <https://github.com/tojala1998/soulbrandt-des-save-editor/issues/new>.
+2. Say:
+   - the editor version (*Help > About the Soulbrandt Save Editor*) and the Soulbrandt version (on its title screen), or that it's a decrypted PS3 save;
+   - what you did, step by step, what you expected, and what happened instead;
+   - whether the problem is in the editor or only shows up in the game.
+3. If it helps, attach a screenshot and the character file, zipped: a copy of the save, or the backup the editor made when saving (*File > Open the backups folder*). A character file holds only that character, its name included, and no game data.
+4. Don't attach `names.json` or `gamedata.json`: they contain the game's text and data.
+
+Before trying something new on a character you care about, keep a copy. The editor backs up every save, and *Version history* can put an earlier one back.
 
 ## Build from source
 

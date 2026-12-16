@@ -1,6 +1,6 @@
 # Soulbrandt Save Editor 1.0.0: changes since 0.12.13
 
-Version 1.0.0 is everything since **v0.12.13** (the last published release): one release's worth of work that was held back and pooled, including what was prepared as 0.13.0 but never published. Tested on Soulbrandt 0.2.1 with USA-region saves (`BLUS30443`) and on decrypted PS3 saves. Needs the .NET 8 Desktop Runtime.
+Version 1.0.0 is everything since **v0.12.13** (the last published release): one release's worth of work that was held back and pooled, including what was prepared as 0.13.0 but never published. Tested on Soulbrandt 0.2.1 and 0.2.2 with USA-region saves (`BLUS30443`) and on decrypted PS3 saves. Needs the .NET 8 Desktop Runtime.
 
 **In short:** the editor now reads everything it knows about the game from your own copy of it (no game data ships with it, and no fallbacks), manages the game's four character slots, carries Thomas's stockpile much further, checks item burden and equip load, has undo and redo, a menu bar, keyboard shortcuts, in-app updates, a legal notice, and a first-run "Building editor from your game files" step.
 
@@ -100,9 +100,7 @@ Version 1.0.0 is everything since **v0.12.13** (the last published release): one
 - `.gitignore` keeps `gamedata.json` (and the old `durability.json` and `weights.json`) out of the repository.
 - docs/SAVE-FORMAT.md: stamina's three values, the stockpile layout, how upgrade levels are found in the game's tables, and where each base curve comes from.
 
-## Still not supported, or unverified
+## Still not supported
 
 - **Encrypted PS3 saves** (the files a real PS3 writes, with `PARAM.PFD`) can't be read, and the editor can't encrypt a save for a PS3. Decrypted PS3 saves work; to use one on a PS3 again it must be re-encrypted with another tool.
 - **Other regions** than the USA version are untested.
-- **Edited stockpiles** haven't been tried in the game yet: test on a copy first.
-- Memorized-spell counters, ring 2 and quick items 3 and 4, and the tendency scale are still best guesses (see the README's known gaps).
